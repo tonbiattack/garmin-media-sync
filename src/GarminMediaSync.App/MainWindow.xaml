@@ -117,7 +117,8 @@
                             <DataGridTemplateColumn Header="選択" Width="52" CanUserSort="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        <CheckBox IsChecked="{Binding IsCheckBoxChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  IsEnabled="{Binding IsCheckBoxEnabled, Mode=OneWay}"
                                                   Click="LocalRowCheckBox_Click" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
