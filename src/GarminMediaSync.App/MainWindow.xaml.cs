@@ -1448,7 +1448,6 @@ public partial class MainWindow : Window
             DeviceStorageText.Text = storageDescription;
             LocalStorageText.Text = storageDescription;
             DeviceStorageLegendText.Text = legend;
-            LocalStorageLegendText.Text = legend;
             FooterStorageText.Text = $"端末 空き {DisplayFormat.Bytes(free)} / {DisplayFormat.Bytes(capacity)}";
             FooterStorageBar.ToolTip = legend;
 
@@ -1461,6 +1460,7 @@ public partial class MainWindow : Window
             FooterStorageBar.CapacityBytes = capacity;
             FooterStorageBar.FreeBytes = free;
             FooterStorageBar.MusicBytes = music;
+            UpdateLocalStorageSelection(localRows.Where(r => r.IsSelected).Sum(r => r.Item.Size));
             return;
         }
 
@@ -1474,7 +1474,9 @@ public partial class MainWindow : Window
         FooterStorageBar.FreeBytes = 0;
         FooterStorageBar.MusicBytes = 0;
         DeviceStorageLegendText.Text = string.Empty;
+        LocalStorageBar.SelectedBytes = 0;
         LocalStorageLegendText.Text = string.Empty;
+        LocalStorageBar.ToolTip = null;
         FooterStorageBar.ToolTip = "端末の保存容量: 青=音楽 / グレー=その他の使用量 / 薄灰=空き";
 
         if (!connected)
@@ -2214,6 +2216,22 @@ public partial class MainWindow : Window
             $"表示 {localView.Count}件 / 全 {localRows.Count}件 / 選択 {summary.Count}件" +
             $"  選択合計 {DisplayFormat.TotalDuration(summary.TotalDuration)}{unknown} / {DisplayFormat.Bytes(summary.TotalSize)}" +
             (duplicateCount > 0 ? $" / 重複 {duplicateCount}件" : "");
+        UpdateLocalStorageSelection(summary.TotalSize);
+    }
+
+    private void UpdateLocalStorageSelection(long selectedBytes)
+    {
+        LocalStorageBar.SelectedBytes = selectedBytes;
+        if (currentDevice is null || deviceStorage is not { IsKnown: true } storage) return;
+        var capacity = storage.CapacityBytes;
+        var free = Math.Clamp(storage.FreeBytes, 0L, capacity);
+        var used = capacity - free;
+        var music = Math.Clamp(deviceItems.Sum(i => i.Size), 0L, used);
+        var other = used - music;
+        var legend = $"音楽 {DisplayFormat.Bytes(music)} / その他 {DisplayFormat.Bytes(other)} / 空き {DisplayFormat.Bytes(free)}";
+        if (selectedBytes > 0) legend += $" / 選択 {DisplayFormat.Bytes(selectedBytes)}";
+        LocalStorageLegendText.Text = legend;
+        LocalStorageBar.ToolTip = $"端末の保存容量: 青=音楽 / グレー=その他 / 橙=選択 / 薄灰=空き\n{legend}";
     }
 
     private void UpdateDeviceSummary()
