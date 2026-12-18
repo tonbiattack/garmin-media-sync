@@ -10,6 +10,7 @@ public sealed class StorageBar : FrameworkElement
 {
     private static readonly Brush MediaBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB)));
     private static readonly Brush OtherBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)));
+    private static readonly Brush SelectedBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF9, 0x73, 0x16)));
     private static readonly Brush FreeBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)));
 
     public static readonly DependencyProperty CapacityBytesProperty =
@@ -22,6 +23,10 @@ public sealed class StorageBar : FrameworkElement
 
     public static readonly DependencyProperty MusicBytesProperty =
         DependencyProperty.Register(nameof(MusicBytes), typeof(long), typeof(StorageBar),
+            new FrameworkPropertyMetadata(0L, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty SelectedBytesProperty =
+        DependencyProperty.Register(nameof(SelectedBytes), typeof(long), typeof(StorageBar),
             new FrameworkPropertyMetadata(0L, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public long CapacityBytes
@@ -40,6 +45,12 @@ public sealed class StorageBar : FrameworkElement
     {
         get => (long)GetValue(MusicBytesProperty);
         set => SetValue(MusicBytesProperty, value);
+    }
+
+    public long SelectedBytes
+    {
+        get => (long)GetValue(SelectedBytesProperty);
+        set => SetValue(SelectedBytesProperty, value);
     }
 
     protected override void OnRender(DrawingContext drawingContext)
@@ -70,6 +81,12 @@ public sealed class StorageBar : FrameworkElement
             if (otherWidth > 0)
             {
                 drawingContext.DrawRectangle(OtherBrush, null, new Rect(mediaWidth, 0, otherWidth, height));
+            }
+            var selected = Math.Clamp(SelectedBytes, 0L, free);
+            var selectedWidth = width * selected / capacity;
+            if (selectedWidth > 0)
+            {
+                drawingContext.DrawRectangle(SelectedBrush, null, new Rect(mediaWidth + otherWidth, 0, selectedWidth, height));
             }
         }
 
