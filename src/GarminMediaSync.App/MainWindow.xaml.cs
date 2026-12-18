@@ -80,6 +80,25 @@ public partial class MainWindow : Window
     private Point dragStartPoint;
     private bool mouseDownForDrag;
     private bool dragStartOnCheckBox;
+    private CheckDragState? localCheckDrag;
+    private CheckDragState? deviceCheckDrag;
+
+    private sealed class CheckDragState
+    {
+        public CheckDragState(int startIndex, bool desiredState, bool[] originalStates)
+        {
+            StartIndex = startIndex;
+            DesiredState = desiredState;
+            OriginalStates = originalStates;
+            CurrentIndex = startIndex;
+        }
+
+        public int StartIndex { get; }
+        public bool DesiredState { get; }
+        public bool[] OriginalStates { get; }
+        public int CurrentIndex { get; set; }
+        public bool IsDragging { get; set; }
+    }
 
     public MainWindow()
     {
@@ -710,8 +729,11 @@ public partial class MainWindow : Window
 
     private void LocalGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        dragStartOnCheckBox = FindAncestor<CheckBox>(e.OriginalSource as DependencyObject) is not null;
-        var row = FindRow<LocalRow>(e.OriginalSource as DependencyObject);
+        var source = e.OriginalSource as DependencyObject;
+        var checkBox = FindAncestor<CheckBox>(source);
+        dragStartOnCheckBox = checkBox is not null;
+        localCheckDrag = null;
+        var row = FindRow<LocalRow>(source);
         if (row is null)
         {
             mouseDownForDrag = false;
@@ -723,10 +745,15 @@ public partial class MainWindow : Window
             mouseDownForDrag = false;
             return;
         }
-        if (dragStartOnCheckBox)
+        if (checkBox is not null)
         {
             localAnchor = index;
             mouseDownForDrag = false;
+            dragStartPoint = e.GetPosition(LocalGrid);
+            localCheckDrag = new CheckDragState(
+                index,
+                !row.IsSelected,
+                localView.Select(r => r.IsSelected).ToArray());
             return;
         }
         if (Keyboard.Modifiers == ModifierKeys.Shift && localAnchor >= 0)
@@ -752,6 +779,41 @@ public partial class MainWindow : Window
 
     private void LocalGrid_PreviewMouseMove(object sender, MouseEventArgs e)
     {
+        if (localCheckDrag is { } checkDrag)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                EndLocalCheckDrag();
+                return;
+            }
+            if (!checkDrag.IsDragging)
+            {
+                var startPosition = e.GetPosition(LocalGrid);
+                if (Math.Abs(startPosition.X - dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(startPosition.Y - dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+                {
+                    return;
+                }
+                checkDrag.IsDragging = true;
+                LocalGrid.CaptureMouse();
+                ApplyLocalCheckDrag(checkDrag);
+            }
+            if (LocalGrid.InputHitTest(e.GetPosition(LocalGrid)) is DependencyObject hit)
+            {
+                var hitRow = FindRow<LocalRow>(hit);
+                if (hitRow is not null)
+                {
+                    var hitIndex = localView.IndexOf(hitRow);
+                    if (hitIndex >= 0 && hitIndex != checkDrag.CurrentIndex)
+                    {
+                        checkDrag.CurrentIndex = hitIndex;
+                        ApplyLocalCheckDrag(checkDrag);
+                    }
+                }
+            }
+            e.Handled = true;
+            return;
+        }
         if (!mouseDownForDrag || dragStartOnCheckBox || e.LeftButton != MouseButtonState.Pressed) return;
         var position = e.GetPosition(LocalGrid);
         if (Math.Abs(position.X - dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
@@ -775,6 +837,42 @@ public partial class MainWindow : Window
         {
             log.Warn("ドラッグ開始に失敗しました: " + ex.Message);
         }
+    }
+
+    private void LocalGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (localCheckDrag is { IsDragging: true })
+        {
+            e.Handled = true;
+        }
+        EndLocalCheckDrag();
+    }
+
+    private void ApplyLocalCheckDrag(CheckDragState state)
+    {
+        if (localView.Count == 0) return;
+        var start = Math.Clamp(state.StartIndex, 0, localView.Count - 1);
+        var end = Math.Clamp(state.CurrentIndex, 0, localView.Count - 1);
+        var low = Math.Min(start, end);
+        var high = Math.Max(start, end);
+        RunBulk(() =>
+        {
+            for (var i = 0; i < localView.Count; i++)
+            {
+                var original = i < state.OriginalStates.Length && state.OriginalStates[i];
+                localView[i].IsSelected = i >= low && i <= high ? state.DesiredState : original;
+            }
+        });
+    }
+
+    private void EndLocalCheckDrag()
+    {
+        if (localCheckDrag?.IsDragging == true && LocalGrid.IsMouseCaptured)
+        {
+            LocalGrid.ReleaseMouseCapture();
+        }
+        localCheckDrag = null;
+        dragStartOnCheckBox = false;
     }
 
     private void LocalGrid_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1534,13 +1632,20 @@ public partial class MainWindow : Window
 
     private void DeviceGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        var row = FindRow<DeviceRow>(e.OriginalSource as DependencyObject);
+        deviceCheckDrag = null;
+        var source = e.OriginalSource as DependencyObject;
+        var row = FindRow<DeviceRow>(source);
         if (row is null) return;
         var index = deviceView.IndexOf(row);
         if (index < 0) return;
-        if (FindAncestor<CheckBox>(e.OriginalSource as DependencyObject) is not null)
+        if (FindAncestor<CheckBox>(source) is not null)
         {
             deviceAnchor = index;
+            dragStartPoint = e.GetPosition(DeviceGrid);
+            deviceCheckDrag = new CheckDragState(
+                index,
+                !row.IsSelected,
+                deviceView.Select(r => r.IsSelected).ToArray());
             return;
         }
         if (Keyboard.Modifiers == ModifierKeys.Shift && deviceAnchor >= 0)
@@ -1559,6 +1664,72 @@ public partial class MainWindow : Window
             return;
         }
         deviceAnchor = index;
+    }
+
+    private void DeviceGrid_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (deviceCheckDrag is not { } checkDrag || e.LeftButton != MouseButtonState.Pressed) return;
+        if (!checkDrag.IsDragging)
+        {
+            var startPosition = e.GetPosition(DeviceGrid);
+            if (Math.Abs(startPosition.X - dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(startPosition.Y - dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            {
+                return;
+            }
+            checkDrag.IsDragging = true;
+            DeviceGrid.CaptureMouse();
+            ApplyDeviceCheckDrag(checkDrag);
+        }
+        if (DeviceGrid.InputHitTest(e.GetPosition(DeviceGrid)) is DependencyObject hit)
+        {
+            var hitRow = FindRow<DeviceRow>(hit);
+            if (hitRow is not null)
+            {
+                var hitIndex = deviceView.IndexOf(hitRow);
+                if (hitIndex >= 0 && hitIndex != checkDrag.CurrentIndex)
+                {
+                    checkDrag.CurrentIndex = hitIndex;
+                    ApplyDeviceCheckDrag(checkDrag);
+                }
+            }
+        }
+        e.Handled = true;
+    }
+
+    private void DeviceGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (deviceCheckDrag is { IsDragging: true })
+        {
+            e.Handled = true;
+        }
+        EndDeviceCheckDrag();
+    }
+
+    private void ApplyDeviceCheckDrag(CheckDragState state)
+    {
+        if (deviceView.Count == 0) return;
+        var start = Math.Clamp(state.StartIndex, 0, deviceView.Count - 1);
+        var end = Math.Clamp(state.CurrentIndex, 0, deviceView.Count - 1);
+        var low = Math.Min(start, end);
+        var high = Math.Max(start, end);
+        RunBulk(() =>
+        {
+            for (var i = 0; i < deviceView.Count; i++)
+            {
+                var original = i < state.OriginalStates.Length && state.OriginalStates[i];
+                deviceView[i].IsSelected = i >= low && i <= high ? state.DesiredState : original;
+            }
+        });
+    }
+
+    private void EndDeviceCheckDrag()
+    {
+        if (deviceCheckDrag?.IsDragging == true && DeviceGrid.IsMouseCaptured)
+        {
+            DeviceGrid.ReleaseMouseCapture();
+        }
+        deviceCheckDrag = null;
     }
 
     private void DeviceGrid_PreviewKeyDown(object sender, KeyEventArgs e)
