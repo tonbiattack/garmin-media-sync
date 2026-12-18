@@ -44,7 +44,11 @@ public sealed class LocalRow : BindableBase
         set
         {
             var normalized = value && !IsTransferred;
-            if (SetField(ref isSelected, normalized)) OnPropertyChanged(nameof(IsCheckBoxChecked));
+            if (SetField(ref isSelected, normalized))
+            {
+                OnPropertyChanged(nameof(IsCheckBoxChecked));
+                OnPropertyChanged(nameof(StateDisplay));
+            }
         }
     }
 
@@ -92,6 +96,7 @@ public sealed class LocalRow : BindableBase
         {
             var parts = new List<string>();
             if (IsTransferred) parts.Add("転送済み");
+            else if (IsSelected) parts.Add("選択済み");
             if (Item.DuplicateGroupKey is not null) parts.Add("重複");
             if (!Item.MetadataLoaded) parts.Add("タグ取得失敗");
             return parts.Count == 0 ? "未転送" : string.Join(" / ", parts);

@@ -51,6 +51,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
@@ -103,9 +104,17 @@
                                 Style="{StaticResource PrimaryButton}" Margin="0"/>
                     </WrapPanel>
 
-                    <TextBlock x:Name="LocalSummaryText" Grid.Row="2" Margin="0,0,0,6" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Grid.Row="2" Margin="0,0,0,6">
+                        <TextBlock x:Name="LocalStorageText" Text="端末の空き容量: 端末未接続" Foreground="{StaticResource MutedBrush}"/>
+                        <DockPanel Margin="0,4,0,0">
+                            <local:StorageBar x:Name="LocalStorageBar" Width="280" Height="8" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="LocalStorageLegendText" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                        </DockPanel>
+                    </StackPanel>
 
-                    <DataGrid x:Name="LocalGrid" Grid.Row="3"
+                    <TextBlock x:Name="LocalSummaryText" Grid.Row="3" Margin="0,0,0,6" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+
+                    <DataGrid x:Name="LocalGrid" Grid.Row="4"
                               Sorting="LocalGrid_Sorting"
                               SelectionChanged="LocalGrid_SelectionChanged"
                               PreviewKeyDown="LocalGrid_PreviewKeyDown"
