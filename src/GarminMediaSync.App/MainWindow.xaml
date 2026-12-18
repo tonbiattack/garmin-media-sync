@@ -111,6 +111,7 @@
                               PreviewKeyDown="LocalGrid_PreviewKeyDown"
                               PreviewMouseLeftButtonDown="LocalGrid_PreviewMouseLeftButtonDown"
                               PreviewMouseMove="LocalGrid_PreviewMouseMove"
+                              PreviewMouseLeftButtonUp="LocalGrid_PreviewMouseLeftButtonUp"
                               AllowDrop="False">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="選択" Width="52" CanUserSort="False">
@@ -209,6 +210,8 @@
                               SelectionChanged="DeviceGrid_SelectionChanged"
                               PreviewKeyDown="DeviceGrid_PreviewKeyDown"
                               PreviewMouseLeftButtonDown="DeviceGrid_PreviewMouseLeftButtonDown"
+                              PreviewMouseMove="DeviceGrid_PreviewMouseMove"
+                              PreviewMouseLeftButtonUp="DeviceGrid_PreviewMouseLeftButtonUp"
                               AllowDrop="False">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="選択" Width="52" CanUserSort="False">
