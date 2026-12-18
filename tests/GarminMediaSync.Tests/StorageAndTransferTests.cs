@@ -196,9 +196,51 @@ public class TransferAndDeletionTests
             Assert.True(device.HasFile(destination));
             Assert.Equal("hello", System.Text.Encoding.UTF8.GetString(device.GetContent(destination)!));
 
-            var second = await service.TransferAsync(device, new List<TransferItem> { new(item, destination) });
+            var skippedQueue = new List<TransferItem> { new(item, destination) };
+            var second = await service.TransferAsync(device, skippedQueue);
             Assert.Equal(1, second.Skipped);
             Assert.Equal(0, second.Failed);
+            Assert.Equal(1, skippedQueue[0].Progress);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task Completed_transfer_merges_into_device_items_without_rescan()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gms-tx-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var local = Path.Combine(dir, "song.mp3");
+            File.WriteAllText(local, "hello");
+            var item = CreateLocal(local, "hello");
+            var device = new FakeMediaDevice();
+            var settings = new AppSettings();
+            var destination = MediaTransferService.BuildDestinationPath(settings, item);
+            var queue = new List<TransferItem> { new(item, destination) };
+            var result = await new MediaTransferService().TransferAsync(device, queue);
+            Assert.Equal(1, result.Completed);
+
+            var merged = MediaTransferService.MergeTransferredItems(Array.Empty<DeviceMediaItem>(), queue);
+            var added = Assert.Single(merged);
+            Assert.Equal(destination, added.DevicePath);
+            Assert.Equal(item.Title, added.Title);
+            Assert.Equal(item.Size, added.Size);
+            Assert.True(added.MetadataLoaded);
+            Assert.True(MediaTransferService.IsTransferred(item, settings, merged));
+
+            var existing = DeviceMediaItem.Create(destination, "song.mp3", @"\Music", 5,
+                new DateTime(2024, 5, 1, 0, 0, 0, DateTimeKind.Utc), new AudioMetadata { Title = "old" }, true);
+            var replaced = Assert.Single(MediaTransferService.MergeTransferredItems(new[] { existing }, queue));
+            Assert.Equal(item.Title, replaced.Title);
+            Assert.Equal(existing.LastWriteTime, replaced.LastWriteTime);
+
+            var failed = new TransferItem(item, destination) { State = TransferItemState.Failed };
+            Assert.Empty(MediaTransferService.MergeTransferredItems(Array.Empty<DeviceMediaItem>(), new[] { failed }));
         }
         finally
         {
@@ -291,6 +333,33 @@ public class DeviceMediaScannerTests
             var second = await scanner.ScanAsync(device, updatedCache);
             Assert.Equal(2, reader.Calls);
             Assert.Equal(2, second.Unchanged);
+        }
+        finally
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
+    public async Task Cache_reuses_metadata_when_mtp_last_write_changes()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "gms-dev-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var device = new FakeMediaDevice();
+            device.AddFile("/Music/a.mp3", new byte[] { 1, 2, 3 }, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            var reader = new FakeMetadataReader();
+            var scanner = new DeviceMediaScanner(reader, temp);
+            var first = await scanner.ScanAsync(device, new DeviceCacheDocument());
+            Assert.Equal(1, reader.Calls);
+            var cache = scanner.MergeCacheDocument(new DeviceCacheDocument(), device.Descriptor.Id, first.Items);
+
+            // MTP devices often report a different timestamp after reconnecting.
+            device.AddFile("/Music/a.mp3", new byte[] { 1, 2, 3 }, new DateTime(2026, 2, 2, 0, 0, 0, DateTimeKind.Utc));
+            var second = await scanner.ScanAsync(device, cache);
+            Assert.Equal(1, reader.Calls);
+            Assert.Equal(1, second.Unchanged);
+            Assert.Equal(0, second.Updated);
         }
         finally
         {

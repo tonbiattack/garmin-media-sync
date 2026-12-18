@@ -990,9 +990,15 @@ public partial class MainWindow : Window
 
     private void UpdateTransferButtons()
     {
-        StartTransferButton.IsEnabled = !transferRunning && transferRows.Any(r => r.Item.State is TransferItemState.Pending or TransferItemState.Cancelled);
+        var deviceBusyOrScanning = deviceBusy || discovering || transferRunning;
+        StartTransferButton.IsEnabled = !deviceBusyOrScanning && transferRows.Any(r => r.Item.State is TransferItemState.Pending or TransferItemState.Cancelled);
         CancelTransferButton.IsEnabled = transferRunning && transferCts is { IsCancellationRequested: false };
-        QueueRetryFailedButton.IsEnabled = !transferRunning && transferRows.Any(r => r.Item.State == TransferItemState.Failed);
+        QueueRetryFailedButton.IsEnabled = !deviceBusyOrScanning && transferRows.Any(r => r.Item.State == TransferItemState.Failed);
+        RefreshDeviceButton.IsEnabled = !deviceBusyOrScanning;
+        DeviceRefreshButton.IsEnabled = !deviceBusyOrScanning;
+        DeleteSelectedButton.IsEnabled = !deviceBusyOrScanning;
+        DeleteRetryButton.IsEnabled = !deviceBusyOrScanning;
+        CleanupPlaylistButton.IsEnabled = !deviceBusyOrScanning;
     }
 
     private void UpdateQueueUi()
@@ -1028,7 +1034,7 @@ public partial class MainWindow : Window
 
     private async Task StartTransferAsync()
     {
-        if (transferRunning) return;
+        if (transferRunning || discovering) return;
         if (currentDevice is not null && deviceBusy)
         {
             StatusText.Text = "端末を処理中です。完了してから転送してください。";
@@ -1074,7 +1080,7 @@ public partial class MainWindow : Window
 
     private async Task RunTransferAsync(IReadOnlyList<TransferRow> rows, string actionLabel)
     {
-        if (transferRunning || currentDevice is null || rows.Count == 0) return;
+        if (transferRunning || discovering || deviceBusy || currentDevice is null || rows.Count == 0) return;
         transferRunning = true;
         transferCts = new CancellationTokenSource();
         UpdateTransferButtons();
@@ -1096,6 +1102,9 @@ public partial class MainWindow : Window
             {
                 if (p.Index < 1 || p.Index > targets.Count) return;
                 var row = targets[p.Index - 1];
+                // Progress<T> callbacks are posted asynchronously; ignore any that
+                // arrive after the item has already settled so the bar never regresses.
+                if (row.Item.State != TransferItemState.Running) return;
                 row.UpdateProgress(p.FileProgress);
                 StatusText.Text = $"{actionLabel}中... {p.Index}/{p.Total} {p.FileName} ({Math.Round(p.FileProgress * 100)}%)";
             });
@@ -1132,11 +1141,12 @@ public partial class MainWindow : Window
                     "転送結果", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
-            if (result.Completed > 0 && currentDevice is not null)
+            if (result.Completed + result.Skipped > 0 && currentDevice is not null)
             {
+                ApplyTransferredItemsToDevice(device, targets);
                 try
                 {
-                    await RefreshStorageAsync(currentDevice);
+                    await RefreshStorageAsync(device);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1147,16 +1157,12 @@ public partial class MainWindow : Window
                 }
             }
 
-            if (result.Completed + result.Skipped + result.Failed > 0)
-            {
-                await RefreshDeviceAsync();
-            }
-
             if (PlaylistCheckBox.IsChecked == true && result.Completed + result.Skipped > 0 && currentDevice is not null)
             {
                 try
                 {
                     await WriteGeneratedPlaylistAsync(transferCts.Token);
+                    await RefreshPlaylistsAsync(device);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1194,6 +1200,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyTransferredItemsToDevice(IMediaDevice device, IReadOnlyList<TransferRow> targets)
+    {
+        var transferred = targets
+            .Where(r => r.Item.State is TransferItemState.Completed or TransferItemState.Skipped)
+            .Select(r => r.Item)
+            .ToList();
+        if (transferred.Count == 0) return;
+
+        var selected = deviceRows
+            .Where(r => r.IsSelected)
+            .Select(r => r.Item.DevicePath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        deviceItems = MediaTransferService.MergeTransferredItems(deviceItems, transferred);
+        deviceCache = deviceScanner.MergeCacheDocument(deviceCache, device.Descriptor.Id, deviceItems);
+        deviceCacheStore.Save(deviceCache);
+        BuildDeviceRows(deviceItems, selected);
+        UpdateLocalTransferredFlags();
+        log.Info($"端末一覧を転送結果で更新しました: {transferred.Count}件を反映（端末 {deviceItems.Count}件）");
+    }
+
     private async Task WriteGeneratedPlaylistAsync(CancellationToken cancellationToken)
     {
         var device = currentDevice;
@@ -1211,10 +1237,15 @@ public partial class MainWindow : Window
 
     private async void RetryFailedQueue_Click(object sender, RoutedEventArgs e)
     {
-        if (transferRunning) return;
+        if (transferRunning || discovering) return;
         if (currentDevice is null)
         {
             MessageBox.Show(this, "端末が接続されていません。", "端末未接続", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (deviceBusy)
+        {
+            StatusText.Text = "端末を処理中です。完了してから再試行してください。";
             return;
         }
         var failed = transferRows.Where(r => r.Item.State == TransferItemState.Failed).ToList();
@@ -1321,8 +1352,9 @@ public partial class MainWindow : Window
 
     private async Task DiscoverDeviceAsync()
     {
-        if (discovering) return;
+        if (discovering || deviceBusy || transferRunning) return;
         discovering = true;
+        UpdateTransferButtons();
         EnterBusy("Garmin端末を検索しています...");
         try
         {
@@ -1371,8 +1403,9 @@ public partial class MainWindow : Window
 
     private async Task RefreshDeviceAsync()
     {
-        if (currentDevice is null || deviceBusy) return;
+        if (currentDevice is null || deviceBusy || discovering || transferRunning) return;
         deviceBusy = true;
+        UpdateTransferButtons();
         EnterBusy("端末のメディアを更新しています...");
         try
         {
@@ -1865,7 +1898,7 @@ public partial class MainWindow : Window
 
     private async void DeleteSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (deviceBusy || currentDevice is null)
+        if (deviceBusy || discovering || transferRunning || currentDevice is null)
         {
             StatusText.Text = "端末が接続されていないか、端末を処理中です。";
             return;
@@ -1891,7 +1924,7 @@ public partial class MainWindow : Window
     private async void DeleteRetry_Click(object sender, RoutedEventArgs e)
     {
         if (lastFailedDeletion.Count == 0) return;
-        if (currentDevice is null || deviceBusy)
+        if (currentDevice is null || deviceBusy || discovering || transferRunning)
         {
             StatusText.Text = "端末が接続されていないか、端末を処理中です。";
             return;
@@ -1901,8 +1934,9 @@ public partial class MainWindow : Window
 
     private async Task DeleteDeviceItemsAsync(IReadOnlyList<DeviceMediaItem> items, string label)
     {
-        if (currentDevice is null || deviceBusy || items.Count == 0) return;
+        if (currentDevice is null || deviceBusy || discovering || transferRunning || items.Count == 0) return;
         deviceBusy = true;
+        UpdateTransferButtons();
         EnterBusy($"{label}を実行しています...");
         try
         {
@@ -1949,7 +1983,7 @@ public partial class MainWindow : Window
 
     private async void CleanupPlaylist_Click(object sender, RoutedEventArgs e)
     {
-        if (currentDevice is null || deviceBusy || danglingReferences.Count == 0) return;
+        if (currentDevice is null || deviceBusy || discovering || transferRunning || danglingReferences.Count == 0) return;
         var total = danglingReferences.Sum(d => d.Entries.Count);
         var answer = MessageBox.Show(this,
             $"プレイリストから、存在しないファイルへの参照 {total}件 を削除します。\n（端末上の音声ファイルは削除しません）\n\n続行しますか？",
@@ -1957,6 +1991,7 @@ public partial class MainWindow : Window
         if (answer != MessageBoxResult.Yes) return;
 
         deviceBusy = true;
+        UpdateTransferButtons();
         EnterBusy("プレイリストを整理しています...");
         try
         {

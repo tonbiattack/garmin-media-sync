@@ -93,6 +93,7 @@ public sealed class MediaTransferService
                     if (existing.Size == transfer.Item.Size)
                     {
                         transfer.State = TransferItemState.Skipped;
+                        transfer.Progress = 1;
                         transfer.ErrorMessage = "同じファイルが端末に存在するためスキップしました";
                     }
                     else
@@ -137,6 +138,39 @@ public sealed class MediaTransferService
             Skipped = queue.Count(t => t.State == TransferItemState.Skipped),
             Cancelled = cancelled,
         };
+    }
+
+    /// <summary>
+    /// Folds files that were just uploaded (or already present) into the device list
+    /// without re-scanning the device. Re-scanning would download every file over MTP
+    /// just to re-read its tags.
+    /// </summary>
+    public static List<DeviceMediaItem> MergeTransferredItems(
+        IReadOnlyList<DeviceMediaItem> existing, IEnumerable<TransferItem> transfers)
+    {
+        var result = existing.ToList();
+        var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < result.Count; i++)
+        {
+            index[DevicePath.Normalize(result[i].DevicePath)] = i;
+        }
+
+        foreach (var transfer in transfers)
+        {
+            if (transfer.State is not (TransferItemState.Completed or TransferItemState.Skipped)) continue;
+            var path = DevicePath.Normalize(transfer.DestinationPath);
+            if (index.TryGetValue(path, out var position))
+            {
+                var lastWrite = result[position].LastWriteTime;
+                result[position] = DeviceMediaItem.FromLocal(transfer.Item, path, lastWrite);
+            }
+            else
+            {
+                index[path] = result.Count;
+                result.Add(DeviceMediaItem.FromLocal(transfer.Item, path));
+            }
+        }
+        return result;
     }
 
     public static bool IsTransferred(LocalMediaItem local, AppSettings settings, IReadOnlyList<DeviceMediaItem> deviceItems)

@@ -388,7 +388,9 @@ public sealed class WpdMediaDevice : IMediaDevice
         disposed = true;
         try { device.Disconnect(); } catch (Exception) { }
         try { device.Dispose(); } catch (Exception) { }
-        gate.Dispose();
+        // Keep the semaphore alive: an in-flight operation may still be waiting on
+        // or releasing it while the window is closing or the cable is pulled.
+        // Disposing it here caused ObjectDisposedException from SemaphoreSlim.
     }
 
     public ValueTask DisposeAsync()
