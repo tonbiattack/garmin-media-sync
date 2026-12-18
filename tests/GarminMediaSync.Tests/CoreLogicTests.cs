@@ -190,5 +190,7 @@ public class ClassificationAndFormattingTests
         Assert.Equal(@"\Music\sub\b.mp3", DevicePath.ResolvePath("/Music/list.m3u8", "sub/b.mp3"));
         Assert.Equal(@"\Music\b.mp3", DevicePath.ResolvePath("/Music/list.m3u8", "../Music/b.mp3"));
         Assert.Equal(@"\Music\c.mp3", DevicePath.ResolvePath("/GarminMediaSync.m3u8", @"\Music\c.mp3"));
+        Assert.Equal(@"\MUSIC\a.mp3", DevicePath.ResolvePath("/Music/list.m3u8", "0:/MUSIC/a.mp3"));
+        Assert.Equal(@"\MUSIC\a.mp3", DevicePath.ResolvePath("/Music/list.m3u8", @"0:\MUSIC\a.mp3"));
     }
 }

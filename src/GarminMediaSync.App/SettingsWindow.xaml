@@ -52,7 +52,7 @@
 
                 <TextBlock Text="プレイリスト名" Style="{StaticResource SectionHeader}"/>
                 <TextBox x:Name="PlaylistNameBox" Width="300" HorizontalAlignment="Left" Margin="0,0,0,4"/>
-                <TextBlock Text="端末のルートフォルダに作成されます。拡張子 .m3u8 は自動で付与されます。"
+                <TextBlock Text="端末の Music フォルダに作成されます。拡張子 .m3u8 は自動で付与されます。"
                            Foreground="{StaticResource MutedBrush}" FontSize="12"/>
             </StackPanel>
         </ScrollViewer>

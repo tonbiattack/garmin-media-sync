@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using GarminMediaSync.Core.Devices;
 using GarminMediaSync.Core.Models;
@@ -30,20 +29,19 @@ public sealed class PlaylistDanglingReferences
 /// <summary>Creates/reads Garmin-compatible M3U8 playlists and cleans dangling references.</summary>
 public sealed class PlaylistService
 {
-    public const string DefaultPlaylistPath = "/GarminMediaSync.m3u8";
+    public const string DefaultPlaylistFolder = "/Music";
+    public const string DefaultPlaylistPath = "/Music/GarminMediaSync.m3u8";
+
+    public static string GetDefaultPlaylistPath(string playlistFileName) =>
+        DevicePath.Combine(DefaultPlaylistFolder, playlistFileName);
 
     public static string BuildPlaylistText(IEnumerable<PlaylistTrack> tracks, string playlistPath)
     {
         var builder = new StringBuilder();
-        builder.AppendLine("#EXTM3U");
         foreach (var track in tracks)
         {
-            var seconds = track.Duration is { } d ? (long)Math.Floor(d.TotalSeconds) : -1;
-            var artist = string.IsNullOrWhiteSpace(track.Artist) ? null : track.Artist!.Trim();
-            var title = string.IsNullOrWhiteSpace(track.Title) ? DevicePath.GetFileName(track.DevicePath) : track.Title.Trim();
-            var label = artist is null ? title : $"{artist} - {title}";
-            builder.Append("#EXTINF:").Append(seconds.ToString(CultureInfo.InvariantCulture)).Append(',').AppendLine(SanitizeLine(label));
-            builder.AppendLine(DevicePath.MakeRelativePath(playlistPath, track.DevicePath));
+            var path = DevicePath.Normalize(track.DevicePath).TrimStart('\\').Replace('\\', '/');
+            builder.Append("0:/").Append(path).Append("\r\n");
         }
         return builder.ToString();
     }
@@ -221,7 +219,4 @@ public sealed class PlaylistService
             catch (UnauthorizedAccessException) { }
         }
     }
-
-    private static string SanitizeLine(string value) =>
-        value.Replace("\r", " ").Replace("\n", " ").Trim();
 }

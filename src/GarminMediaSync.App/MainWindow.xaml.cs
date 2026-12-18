@@ -1016,7 +1016,7 @@ public partial class MainWindow : Window
             .Select(r => new PlaylistTrack(r.Item.DestinationPath, r.Item.Item.Title, r.Item.Item.Artist, r.Item.Item.Duration))
             .ToList();
         if (tracks.Count == 0) return;
-        var playlistPath = DevicePath.Combine("/", settings.PlaylistFileName);
+        var playlistPath = PlaylistService.GetDefaultPlaylistPath(settings.PlaylistFileName);
         await playlistService.WritePlaylistAsync(device, playlistPath, tracks, tempDirectory, cancellationToken);
         StatusText.Text = $"プレイリスト {DevicePath.ToDisplayPath(playlistPath)} を作成しました（{tracks.Count}曲）";
         log.Info($"プレイリストを作成: {DevicePath.ToDisplayPath(playlistPath)} ({tracks.Count}曲)");
