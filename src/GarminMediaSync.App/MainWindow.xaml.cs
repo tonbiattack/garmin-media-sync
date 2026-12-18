@@ -73,6 +73,7 @@ public partial class MainWindow : Window
     private bool suppressSummary;
     private bool suppressAnchor;
     private bool deviceGroupSuppress;
+    private bool playlistSelectionSuppress;
     private bool sortUiSuppress;
     private int localAnchor = -1;
     private int deviceAnchor = -1;
@@ -114,6 +115,7 @@ public partial class MainWindow : Window
 
         TransferGrid.ItemsSource = transferRows;
         ApplySettingsToUi();
+        BuildPlaylistRows();
     }
 
     private void ApplySettingsToUi()
@@ -293,6 +295,10 @@ public partial class MainWindow : Window
             else if (MainTabs.SelectedIndex == 1)
             {
                 await RefreshActiveDeviceAsync();
+            }
+            else if (MainTabs.SelectedIndex == 2)
+            {
+                await ReloadPlaylistsAsync();
             }
         }
     }
@@ -999,6 +1005,7 @@ public partial class MainWindow : Window
         DeleteSelectedButton.IsEnabled = !deviceBusyOrScanning;
         DeleteRetryButton.IsEnabled = !deviceBusyOrScanning;
         CleanupPlaylistButton.IsEnabled = !deviceBusyOrScanning;
+        RefreshPlaylistsButton.IsEnabled = !deviceBusyOrScanning && currentDevice is not null;
     }
 
     private void UpdateQueueUi()
@@ -1546,6 +1553,109 @@ public partial class MainWindow : Window
         {
             PlaylistBanner.Visibility = Visibility.Collapsed;
         }
+        BuildPlaylistRows();
+    }
+
+    private async Task ReloadPlaylistsAsync()
+    {
+        if (currentDevice is null || deviceBusy || discovering || transferRunning) return;
+        deviceBusy = true;
+        UpdateTransferButtons();
+        EnterBusy("プレイリストを読み込んでいます...");
+        try
+        {
+            await RefreshPlaylistsAsync(currentDevice);
+            StatusText.Text = devicePlaylists.Count == 0
+                ? "端末にプレイリストが見つかりませんでした。"
+                : $"端末のプレイリストを {devicePlaylists.Count}件読み込みました。";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            await HandleDeviceLostAsync(ex, "プレイリストの読み込み", false);
+        }
+        finally
+        {
+            deviceBusy = false;
+            ExitBusy();
+        }
+    }
+
+    private async void RefreshPlaylists_Click(object sender, RoutedEventArgs e)
+    {
+        await ReloadPlaylistsAsync();
+    }
+
+    private void BuildPlaylistRows(string? preferredPlaylistPath = null)
+    {
+        var selectedPath = preferredPlaylistPath
+            ?? (PlaylistList.SelectedItem as PlaylistRow)?.Playlist.PlaylistPath;
+        var existing = BuildDeviceItemIndex();
+        var rows = devicePlaylists
+            .OrderBy(p => DevicePath.ToDisplayPath(p.PlaylistPath), StringComparer.OrdinalIgnoreCase)
+            .Select(p => new PlaylistRow(
+                p,
+                p.Entries.Count(e => !existing.ContainsKey(DevicePath.Normalize(e.ResolvedDevicePath)))))
+            .ToList();
+
+        playlistSelectionSuppress = true;
+        try
+        {
+            PlaylistList.ItemsSource = rows;
+            var selected = rows.FirstOrDefault(r =>
+                    string.Equals(r.Playlist.PlaylistPath, selectedPath, StringComparison.OrdinalIgnoreCase))
+                ?? rows.FirstOrDefault();
+            PlaylistList.SelectedItem = selected;
+        }
+        finally
+        {
+            playlistSelectionSuppress = false;
+        }
+        UpdatePlaylistEntries();
+    }
+
+    private Dictionary<string, DeviceMediaItem> BuildDeviceItemIndex()
+    {
+        var index = new Dictionary<string, DeviceMediaItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in deviceItems)
+        {
+            index.TryAdd(DevicePath.Normalize(item.DevicePath), item);
+        }
+        return index;
+    }
+
+    private void PlaylistList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (playlistSelectionSuppress) return;
+        UpdatePlaylistEntries();
+    }
+
+    private void UpdatePlaylistEntries()
+    {
+        if (PlaylistList.SelectedItem is not PlaylistRow playlistRow)
+        {
+            PlaylistEntryGrid.ItemsSource = null;
+            PlaylistSummaryText.Text = currentDevice is null
+                ? "端末未接続"
+                : devicePlaylists.Count == 0
+                    ? "端末にプレイリストが見つかりませんでした。"
+                    : "プレイリストを選択してください。";
+            return;
+        }
+
+        var index = BuildDeviceItemIndex();
+        var entries = new List<PlaylistEntryRow>(playlistRow.Playlist.Entries.Count);
+        for (var i = 0; i < playlistRow.Playlist.Entries.Count; i++)
+        {
+            var entry = playlistRow.Playlist.Entries[i];
+            index.TryGetValue(DevicePath.Normalize(entry.ResolvedDevicePath), out var item);
+            entries.Add(new PlaylistEntryRow(i + 1, entry, item));
+        }
+        PlaylistEntryGrid.ItemsSource = entries;
+        var missing = entries.Count(e => !e.Exists);
+        PlaylistSummaryText.Text = $"プレイリスト: {playlistRow.PlaylistPathDisplay} / {entries.Count}曲 / 欠落 {missing}件";
     }
 
     private void BuildDeviceRows(IReadOnlyList<DeviceMediaItem> items, HashSet<string>? selectionToRestore)
@@ -2039,6 +2149,7 @@ public partial class MainWindow : Window
         BuildDeviceRows(deviceItems, null);
         UpdateStorageUi();
         PlaylistBanner.Visibility = Visibility.Collapsed;
+        BuildPlaylistRows();
         DeviceDot.Fill = DisconnectedBrush;
         DeviceStatusText.Text = statusText;
         UpdateLocalTransferredFlags();

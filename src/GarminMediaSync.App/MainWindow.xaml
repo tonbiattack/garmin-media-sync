@@ -246,7 +246,74 @@
                 </Grid>
             </TabItem>
 
-            <!-- Tab 3: Transfer queue -->
+            <!-- Tab 3: Device playlists -->
+            <TabItem Header="プレイリスト">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,6">
+                        <TextBlock Text="端末内のプレイリストと曲順を確認できます。" VerticalAlignment="Center"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,0,12,0"/>
+                        <Button x:Name="RefreshPlaylistsButton" Content="プレイリストを再読込"
+                                Click="RefreshPlaylists_Click" IsEnabled="False"/>
+                    </WrapPanel>
+
+                    <TextBlock x:Name="PlaylistSummaryText" Grid.Row="1" Margin="0,0,0,6"
+                               Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="340"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <DataGrid x:Name="PlaylistList" Grid.Column="0"
+                                  SelectionChanged="PlaylistList_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="プレイリスト" Binding="{Binding FileName}" Width="*" CanUserSort="False"/>
+                                <DataGridTextColumn Header="曲数" Binding="{Binding TrackCountDisplay}" Width="55" CanUserSort="False"/>
+                                <DataGridTextColumn Header="状態" Binding="{Binding StatusDisplay}" Width="90" CanUserSort="False"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <DataGrid x:Name="PlaylistEntryGrid" Grid.Column="2">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40" CanUserSort="False"/>
+                                <DataGridTemplateColumn Header="状態" Width="80" CanUserSort="False">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StatusDisplay}" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Exists}" Value="False">
+                                                                <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" Width="220" CanUserSort="False"/>
+                                <DataGridTextColumn Header="アーティスト/番組" Binding="{Binding ArtistDisplay}" Width="160" CanUserSort="False"/>
+                                <DataGridTextColumn Header="再生時間" Binding="{Binding DurationDisplay}" Width="75" CanUserSort="False"/>
+                                <DataGridTextColumn Header="容量" Binding="{Binding SizeDisplay}" Width="80" CanUserSort="False"/>
+                                <DataGridTextColumn Header="端末パス" Binding="{Binding PathDisplay}" Width="*" CanUserSort="False"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 4: Transfer queue -->
             <TabItem Header="転送キュー">
                 <Grid Margin="12">
                     <Grid.RowDefinitions>
