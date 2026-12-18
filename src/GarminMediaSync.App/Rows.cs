@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using GarminMediaSync.Core.Devices;
 using GarminMediaSync.Core.Formatting;
 using GarminMediaSync.Core.Models;
+using GarminMediaSync.Core.Playlists;
 using GarminMediaSync.Core.Transfers;
 
 namespace GarminMediaSync.App;
@@ -193,4 +194,59 @@ public sealed class TransferRow : BindableBase
         OnPropertyChanged(nameof(StateLabel));
         OnPropertyChanged(nameof(Message));
     }
+}
+
+/// <summary>View row for a playlist on the device.</summary>
+public sealed class PlaylistRow
+{
+    public PlaylistRow(DevicePlaylist playlist, int missingCount)
+    {
+        Playlist = playlist;
+        MissingCount = missingCount;
+    }
+
+    public DevicePlaylist Playlist { get; }
+
+    public int MissingCount { get; }
+
+    public string FileName => DevicePath.GetFileName(Playlist.PlaylistPath);
+
+    public string PlaylistPathDisplay => DevicePath.ToDisplayPath(Playlist.PlaylistPath);
+
+    public string TrackCountDisplay => $"{Playlist.Entries.Count}曲";
+
+    public string StatusDisplay => MissingCount == 0 ? "すべて存在" : $"欠落 {MissingCount}件";
+}
+
+/// <summary>View row for one track referenced by a device playlist.</summary>
+public sealed class PlaylistEntryRow
+{
+    public PlaylistEntryRow(int order, PlaylistEntry entry, DeviceMediaItem? item)
+    {
+        Order = order;
+        Entry = entry;
+        Item = item;
+    }
+
+    public int Order { get; }
+
+    public PlaylistEntry Entry { get; }
+
+    public DeviceMediaItem? Item { get; }
+
+    public bool Exists => Item is not null;
+
+    public string Title => Item is not null && !string.IsNullOrWhiteSpace(Item.Title)
+        ? Item.Title
+        : DevicePath.GetFileName(Entry.ResolvedDevicePath);
+
+    public string ArtistDisplay => Item is null ? "—" : string.IsNullOrWhiteSpace(Item.Artist) ? "不明" : Item.Artist!;
+
+    public string DurationDisplay => Item is null ? "—" : DisplayFormat.Duration(Item.Duration);
+
+    public string SizeDisplay => Item is null ? "—" : DisplayFormat.Bytes(Item.Size);
+
+    public string PathDisplay => DevicePath.ToDisplayPath(Entry.ResolvedDevicePath);
+
+    public string StatusDisplay => Exists ? "存在" : "欠落";
 }
