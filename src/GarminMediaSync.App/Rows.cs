@@ -41,7 +41,11 @@ public sealed class LocalRow : BindableBase
     public bool IsSelected
     {
         get => isSelected;
-        set => SetField(ref isSelected, value);
+        set
+        {
+            var normalized = value && !IsTransferred;
+            if (SetField(ref isSelected, normalized)) OnPropertyChanged(nameof(IsCheckBoxChecked));
+        }
     }
 
     public bool IsTransferred
@@ -49,9 +53,27 @@ public sealed class LocalRow : BindableBase
         get => isTransferred;
         set
         {
-            if (SetField(ref isTransferred, value)) OnPropertyChanged(nameof(StateDisplay));
+            if (SetField(ref isTransferred, value))
+            {
+                if (value && isSelected) SetField(ref isSelected, false, nameof(IsSelected));
+                OnPropertyChanged(nameof(IsCheckBoxChecked));
+                OnPropertyChanged(nameof(IsCheckBoxEnabled));
+                OnPropertyChanged(nameof(StateDisplay));
+            }
         }
     }
+
+    public bool IsCheckBoxChecked
+    {
+        get => IsTransferred || IsSelected;
+        set
+        {
+            if (IsTransferred) return;
+            IsSelected = value;
+        }
+    }
+
+    public bool IsCheckBoxEnabled => !IsTransferred;
 
     public string Title => Item.Title;
     public string ArtistDisplay => string.IsNullOrWhiteSpace(Item.Artist) ? "不明" : Item.Artist!;

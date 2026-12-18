@@ -472,10 +472,11 @@ public partial class MainWindow : Window
         var rows = new List<LocalRow>(items.Count);
         foreach (var item in items)
         {
+            var transferred = MediaTransferService.IsTransferred(item, settings, deviceItems);
             var row = new LocalRow(item)
             {
-                IsSelected = selected.Contains(item.FullPath),
-                IsTransferred = MediaTransferService.IsTransferred(item, settings, deviceItems),
+                IsTransferred = transferred,
+                IsSelected = !transferred && selected.Contains(item.FullPath),
             };
             row.PropertyChanged += LocalRow_PropertyChanged;
             rows.Add(row);
@@ -594,7 +595,7 @@ public partial class MainWindow : Window
 
     private void LocalSelectAll_Click(object sender, RoutedEventArgs e)
     {
-        RunBulk(() => { foreach (var row in localView) row.IsSelected = true; });
+        RunBulk(() => { foreach (var row in localView.Where(r => !r.IsTransferred)) row.IsSelected = true; });
     }
 
     private void LocalClearSelection_Click(object sender, RoutedEventArgs e)
@@ -621,7 +622,7 @@ public partial class MainWindow : Window
             StatusText.Text = "件数は 1 以上の整数で入力してください。";
             return;
         }
-        var items = SelectionPolicy.First(localView.Select(r => r.Item), count);
+        var items = SelectionPolicy.First(localView.Where(r => !r.IsTransferred).Select(r => r.Item), count);
         SelectLocalItems(items);
         StatusText.Text = $"先頭 {items.Count}件を選択しました。";
     }
@@ -654,13 +655,13 @@ public partial class MainWindow : Window
         if (tag == "Size")
         {
             var bytes = value >= long.MaxValue / 1048576.0 ? long.MaxValue : (long)Math.Round(value * 1048576.0);
-            items = SelectionPolicy.TakeBySize(localView.Select(r => r.Item), bytes);
+            items = SelectionPolicy.TakeBySize(localView.Where(r => !r.IsTransferred).Select(r => r.Item), bytes);
             StatusText.Text = $"{value:0.##} MB に収まる {items.Count}件を選択しました。";
         }
         else
         {
             var minutes = Math.Min(value, TimeSpan.MaxValue.TotalMinutes / 2);
-            items = SelectionPolicy.TakeByDuration(localView.Select(r => r.Item), TimeSpan.FromMinutes(minutes));
+            items = SelectionPolicy.TakeByDuration(localView.Where(r => !r.IsTransferred).Select(r => r.Item), TimeSpan.FromMinutes(minutes));
             StatusText.Text = $"{value:0.##} 分に収まる {items.Count}件を選択しました。";
         }
         SelectLocalItems(items);
@@ -692,6 +693,11 @@ public partial class MainWindow : Window
     {
         if (sender is CheckBox checkBox && checkBox.DataContext is LocalRow row)
         {
+            if (row.IsTransferred)
+            {
+                checkBox.GetBindingExpression(CheckBox.IsCheckedProperty)?.UpdateTarget();
+                return;
+            }
             row.IsSelected = checkBox.IsChecked == true;
             var index = localView.IndexOf(row);
             if (index >= 0) localAnchor = index;
@@ -749,6 +755,7 @@ public partial class MainWindow : Window
         {
             localAnchor = index;
             mouseDownForDrag = false;
+            if (row.IsTransferred) return;
             dragStartPoint = e.GetPosition(LocalGrid);
             localCheckDrag = new CheckDragState(
                 index,
@@ -859,8 +866,10 @@ public partial class MainWindow : Window
         {
             for (var i = 0; i < localView.Count; i++)
             {
+                var row = localView[i];
+                if (row.IsTransferred) continue;
                 var original = i < state.OriginalStates.Length && state.OriginalStates[i];
-                localView[i].IsSelected = i >= low && i <= high ? state.DesiredState : original;
+                row.IsSelected = i >= low && i <= high ? state.DesiredState : original;
             }
         });
     }
@@ -882,7 +891,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             RunBulk(() =>
             {
-                foreach (var row in localView) row.IsSelected = true;
+                foreach (var row in localView.Where(r => !r.IsTransferred)) row.IsSelected = true;
             });
             return;
         }
@@ -892,7 +901,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             localAnchor = currentIndex;
-            current.IsSelected = !current.IsSelected;
+            if (!current.IsTransferred) current.IsSelected = !current.IsSelected;
             return;
         }
         if (e.Key is Key.Up or Key.Down && localView.Count > 0)
