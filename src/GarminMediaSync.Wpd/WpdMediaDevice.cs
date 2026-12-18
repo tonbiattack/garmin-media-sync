@@ -9,6 +9,8 @@ public sealed class WpdMediaDevice : IMediaDevice
 {
     private readonly MediaDevice device;
     private readonly SemaphoreSlim gate = new(1, 1);
+    private string? deviceRoot;
+    private bool deviceRootResolved;
     private bool disposed;
 
     public WpdMediaDevice(MediaDevice device)
@@ -79,20 +81,21 @@ public sealed class WpdMediaDevice : IMediaDevice
             return await Task.Run(() =>
             {
                 var result = new List<DeviceFileEntry>();
-                var root = NormalizePath(folder);
+                var root = ToPhysical(NormalizePath(folder));
                 var paths = device.EnumerateFiles(root, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly);
                 if (paths is null) return result;
                 foreach (var raw in paths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var fullPath = NormalizePath(raw);
+                    var physicalFullPath = NormalizePath(raw);
+                    var fullPath = ToLogical(physicalFullPath);
                     var fileName = GetFileName(fullPath);
                     if (string.IsNullOrEmpty(fileName)) continue;
                     long size = 0;
                     DateTime? lastWrite = null;
                     try
                     {
-                        var info = device.GetFileInfo(fullPath);
+                        var info = device.GetFileInfo(physicalFullPath);
                         if (info is not null)
                         {
                             size = ToInt64(info.Length);
@@ -125,15 +128,15 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = NormalizePath(devicePath);
             return await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var physicalPath = ToPhysical(NormalizePath(devicePath));
                 MediaFileInfo? info;
-                try { info = device.GetFileInfo(path); }
+                try { info = device.GetFileInfo(physicalPath); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
                 if (info is null) return null;
-                var fullPath = NormalizePath(info.FullName ?? path);
+                var fullPath = ToLogical(NormalizePath(info.FullName ?? physicalPath));
                 return new DeviceFileEntry
                 {
                     FullPath = fullPath,
@@ -155,8 +158,7 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = NormalizePath(devicePath);
-            return await Task.Run(() => device.FileExists(path), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => device.FileExists(ToPhysical(NormalizePath(devicePath))), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -169,8 +171,7 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = NormalizePath(devicePath);
-            return await Task.Run(() => device.DirectoryExists(path), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => device.DirectoryExists(ToPhysical(NormalizePath(devicePath))), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -183,8 +184,7 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = NormalizePath(devicePath);
-            await Task.Run(() => EnsureDirectoryInternal(path), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => EnsureDirectoryInternal(ToPhysical(NormalizePath(devicePath))), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -197,8 +197,7 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = NormalizePath(devicePath);
-            await Task.Run(() => device.DeleteFile(path), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => device.DeleteFile(ToPhysical(NormalizePath(devicePath))), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -211,7 +210,7 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = NormalizePath(devicePath);
+            var path = ToPhysical(NormalizePath(devicePath));
             var localDir = Path.GetDirectoryName(localPath);
             if (!string.IsNullOrEmpty(localDir)) Directory.CreateDirectory(localDir);
             await device.DownloadFileAsync(path, localPath, cancellationToken).ConfigureAwait(false);
@@ -227,10 +226,10 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var destination = NormalizePath(devicePath);
             await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var destination = ToPhysical(NormalizePath(devicePath));
                 var directory = GetDirectoryName(destination);
                 EnsureDirectoryInternal(directory);
                 if (device.FileExists(destination))
@@ -256,8 +255,7 @@ public sealed class WpdMediaDevice : IMediaDevice
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var path = NormalizePath(devicePath);
-            await Task.Run(() => device.Rename(path, newName), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => device.Rename(ToPhysical(NormalizePath(devicePath)), newName), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -279,6 +277,72 @@ public sealed class WpdMediaDevice : IMediaDevice
                 device.CreateDirectory(current);
             }
         }
+    }
+
+    private string ToPhysical(string logicalPath)
+    {
+        var path = NormalizePath(logicalPath);
+        var root = GetDeviceRoot();
+        if (root.Length == 0) return path;
+        if (path == "\\") return root;
+        if (path.Equals(root, StringComparison.OrdinalIgnoreCase) || IsUnderRoot(path, root)) return path;
+        return root + path;
+    }
+
+    private string ToLogical(string physicalPath)
+    {
+        var path = NormalizePath(physicalPath);
+        var root = GetDeviceRoot();
+        if (root.Length == 0) return path;
+        if (path.Equals(root, StringComparison.OrdinalIgnoreCase)) return "\\";
+        var prefix = root + "\\";
+        return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? "\\" + path[prefix.Length..]
+            : path;
+    }
+
+    private string GetDeviceRoot()
+    {
+        if (deviceRootResolved) return deviceRoot ?? string.Empty;
+        deviceRootResolved = true;
+        try
+        {
+            var directories = device.GetDirectories("\\");
+            if (directories is null) return deviceRoot = string.Empty;
+            var normalized = directories
+                .Select(NormalizePath)
+                .Where(p => p != "\\")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (normalized.Count == 0) return deviceRoot = string.Empty;
+            if (normalized.Any(IsMediaFolderName)) return deviceRoot = string.Empty;
+            var internalRoot = normalized.FirstOrDefault(IsInternalStorageName);
+            if (internalRoot is not null) return deviceRoot = internalRoot;
+            return deviceRoot = normalized.Count == 1 ? normalized[0] : string.Empty;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return deviceRoot = string.Empty;
+        }
+    }
+
+    private static bool IsUnderRoot(string path, string root) =>
+        path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMediaFolderName(string path)
+    {
+        var name = GetFileName(path);
+        return DevicePath.MediaFolders.Any(f =>
+            f.TrimStart('/').Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsInternalStorageName(string path)
+    {
+        var name = GetFileName(path);
+        return name.Equals("Internal Storage", StringComparison.OrdinalIgnoreCase) ||
+               (name.Contains("internal", StringComparison.OrdinalIgnoreCase) &&
+                (name.Contains("storage", StringComparison.OrdinalIgnoreCase) ||
+                 name.Contains("memory", StringComparison.OrdinalIgnoreCase)));
     }
 
     public static string NormalizePath(string? path)

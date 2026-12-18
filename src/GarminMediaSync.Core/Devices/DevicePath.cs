@@ -76,6 +76,12 @@ public static class DevicePath
     public static string ResolvePath(string playlistPath, string rawEntryPath)
     {
         var raw = rawEntryPath.Trim();
+        if (TryStripDrivePrefix(raw, out var stripped))
+        {
+            raw = stripped.Trim();
+            if (raw.Length == 0) return "\\";
+            if (!raw.StartsWith('\\') && !raw.StartsWith('/')) raw = "\\" + raw;
+        }
         if (raw.StartsWith('\\') || raw.StartsWith('/'))
         {
             return Normalize(raw);
@@ -92,5 +98,17 @@ public static class DevicePath
             parts.Add(segment);
         }
         return "\\" + string.Join("\\", parts);
+    }
+
+    private static bool TryStripDrivePrefix(string raw, out string stripped)
+    {
+        var colon = raw.IndexOf(':');
+        if (colon > 0 && colon <= 3 && raw[..colon].All(char.IsDigit))
+        {
+            stripped = raw[(colon + 1)..];
+            return true;
+        }
+        stripped = raw;
+        return false;
     }
 }

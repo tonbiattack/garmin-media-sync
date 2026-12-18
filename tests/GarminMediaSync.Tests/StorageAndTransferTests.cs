@@ -131,19 +131,16 @@ public class LocalLibraryScannerTests
 public class PlaylistServiceTests
 {
     [Fact]
-    public void Build_and_parse_playlist_as_relative_garmin_paths()
+    public void Build_and_parse_playlist_as_garmin_canonical_paths()
     {
         var tracks = new[]
         {
             new PlaylistTrack(@"\Music\a.mp3", "A", "Artist", TimeSpan.FromSeconds(125)),
             new PlaylistTrack(@"\Podcasts\b.m4a", "B", null, null),
         };
-        var text = PlaylistService.BuildPlaylistText(tracks, "/GarminMediaSync.m3u8");
-        Assert.Contains("#EXTM3U", text);
-        Assert.Contains("#EXTINF:125,Artist - A", text);
-        Assert.Contains("\nMusic/a.mp3", text);
-        Assert.Contains("\nPodcasts/b.m4a", text);
-        var entries = PlaylistService.Parse(text, "/GarminMediaSync.m3u8");
+        var text = PlaylistService.BuildPlaylistText(tracks, "/Music/GarminMediaSync.m3u8");
+        Assert.Equal("0:/Music/a.mp3\r\n0:/Podcasts/b.m4a\r\n", text);
+        var entries = PlaylistService.Parse(text, "/Music/GarminMediaSync.m3u8");
         Assert.Equal(new[] { @"\Music\a.mp3", @"\Podcasts\b.m4a" }, entries.Select(e => e.ResolvedDevicePath));
     }
 
@@ -309,9 +306,10 @@ public class DeviceMediaScannerTests
         try
         {
             var service = new PlaylistService();
-            await service.WritePlaylistAsync(device, "/GarminMediaSync.m3u8",
+            await service.WritePlaylistAsync(device, "/Music/GarminMediaSync.m3u8",
                 new[] { new PlaylistTrack(@"\Music\a.mp3", "A", "X", null) }, temp);
-            Assert.True(device.HasFile("/GarminMediaSync.m3u8"));
+            Assert.True(device.HasFile("/Music/GarminMediaSync.m3u8"));
+            Assert.Equal("0:/Music/a.mp3\r\n", System.Text.Encoding.UTF8.GetString(device.GetContent("/Music/GarminMediaSync.m3u8")!));
             var playlists = await service.ReadPlaylistsAsync(device, temp);
             var playlist = Assert.Single(playlists);
             Assert.Equal(@"\Music\a.mp3", Assert.Single(playlist.Entries).ResolvedDevicePath);
