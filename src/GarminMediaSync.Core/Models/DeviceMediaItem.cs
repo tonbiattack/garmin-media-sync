@@ -1,5 +1,6 @@
 using GarminMediaSync.Core.Classification;
 using GarminMediaSync.Core.Sorting;
+using DevicePaths = GarminMediaSync.Core.Devices.DevicePath;
 
 namespace GarminMediaSync.Core.Models;
 
@@ -63,6 +64,30 @@ public sealed class DeviceMediaItem : IMediaItem
     public string? Genre { get; }
     public string? AlbumArtist { get; }
     public int? TrackNumber { get; }
+
+    /// <summary>Builds the device-side item for a file we just uploaded from the local library.</summary>
+    public static DeviceMediaItem FromLocal(LocalMediaItem local, string devicePath, DateTime? lastWriteTime = null)
+    {
+        var normalized = DevicePaths.Normalize(devicePath);
+        return new DeviceMediaItem(
+            normalized,
+            DevicePaths.GetFileName(normalized),
+            DevicePaths.GetDirectory(normalized),
+            local.Title,
+            local.Artist,
+            local.Album,
+            local.GroupKey,
+            local.EpisodeNumber,
+            local.PublishDate,
+            local.Duration,
+            local.Size,
+            local.Kind,
+            lastWriteTime,
+            local.MetadataLoaded,
+            local.Genre,
+            local.AlbumArtist,
+            local.TrackNumber);
+    }
 
     public static DeviceMediaItem Create(
         string devicePath, string fileName, string folder, long size, DateTime? lastWriteTime, AudioMetadata metadata, bool metadataLoaded)

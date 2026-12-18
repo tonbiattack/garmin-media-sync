@@ -85,8 +85,11 @@ public sealed class DeviceMediaScanner
             cancellationToken.ThrowIfCancellationRequested();
             AudioMetadata metadata;
             bool loaded;
+            // MTP timestamps are unreliable across sessions/transfers (some devices
+            // rewrite them, some report different zones). Size + loaded metadata is
+            // enough to reuse the cached tags and avoids downloading every track again.
             if (oldEntries.TryGetValue(entry.FullPath, out var old) &&
-                old.Size == entry.Size && old.LastWriteTime == entry.LastWriteTime && old.MetadataLoaded)
+                old.Size == entry.Size && old.MetadataLoaded)
             {
                 metadata = old.Metadata ?? new AudioMetadata();
                 loaded = true;
