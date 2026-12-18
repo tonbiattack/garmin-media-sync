@@ -1443,14 +1443,21 @@ public partial class MainWindow : Window
             var music = Math.Clamp(deviceItems.Sum(i => i.Size), 0L, used);
             var other = used - music;
 
-            DeviceStorageText.Text = $"端末の空き容量: {DisplayFormat.Bytes(free)} / 全体 {DisplayFormat.Bytes(capacity)}（確保 {DisplayFormat.Bytes(settings.ReserveBytes)}）";
-            DeviceStorageLegendText.Text = $"音楽 {DisplayFormat.Bytes(music)} / その他 {DisplayFormat.Bytes(other)} / 空き {DisplayFormat.Bytes(free)}";
+            var storageDescription = $"端末の空き容量: {DisplayFormat.Bytes(free)} / 全体 {DisplayFormat.Bytes(capacity)}（確保 {DisplayFormat.Bytes(settings.ReserveBytes)}）";
+            var legend = $"音楽 {DisplayFormat.Bytes(music)} / その他 {DisplayFormat.Bytes(other)} / 空き {DisplayFormat.Bytes(free)}";
+            DeviceStorageText.Text = storageDescription;
+            LocalStorageText.Text = storageDescription;
+            DeviceStorageLegendText.Text = legend;
+            LocalStorageLegendText.Text = legend;
             FooterStorageText.Text = $"端末 空き {DisplayFormat.Bytes(free)} / {DisplayFormat.Bytes(capacity)}";
-            FooterStorageBar.ToolTip = $"音楽 {DisplayFormat.Bytes(music)} / その他 {DisplayFormat.Bytes(other)} / 空き {DisplayFormat.Bytes(free)}";
+            FooterStorageBar.ToolTip = legend;
 
             DeviceStorageBar.CapacityBytes = capacity;
             DeviceStorageBar.FreeBytes = free;
             DeviceStorageBar.MusicBytes = music;
+            LocalStorageBar.CapacityBytes = capacity;
+            LocalStorageBar.FreeBytes = free;
+            LocalStorageBar.MusicBytes = music;
             FooterStorageBar.CapacityBytes = capacity;
             FooterStorageBar.FreeBytes = free;
             FooterStorageBar.MusicBytes = music;
@@ -1460,25 +1467,32 @@ public partial class MainWindow : Window
         DeviceStorageBar.CapacityBytes = 0;
         DeviceStorageBar.FreeBytes = 0;
         DeviceStorageBar.MusicBytes = 0;
+        LocalStorageBar.CapacityBytes = 0;
+        LocalStorageBar.FreeBytes = 0;
+        LocalStorageBar.MusicBytes = 0;
         FooterStorageBar.CapacityBytes = 0;
         FooterStorageBar.FreeBytes = 0;
         FooterStorageBar.MusicBytes = 0;
         DeviceStorageLegendText.Text = string.Empty;
+        LocalStorageLegendText.Text = string.Empty;
         FooterStorageBar.ToolTip = "端末の保存容量: 青=音楽 / グレー=その他の使用量 / 薄灰=空き";
 
         if (!connected)
         {
             DeviceStorageText.Text = "端末の空き容量: 端末未接続";
+            LocalStorageText.Text = "端末の空き容量: 端末未接続";
             FooterStorageText.Text = "端末未接続";
         }
         else if (deviceStorage is null)
         {
             DeviceStorageText.Text = "端末の空き容量を取得できませんでした";
+            LocalStorageText.Text = "端末の空き容量を取得できませんでした";
             FooterStorageText.Text = "空き容量を取得できません";
         }
         else
         {
             DeviceStorageText.Text = "端末の空き容量は不明です";
+            LocalStorageText.Text = "端末の空き容量は不明です";
             FooterStorageText.Text = "空き容量不明";
         }
     }
