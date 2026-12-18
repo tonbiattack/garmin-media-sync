@@ -1,0 +1,270 @@
+<Window x:Class="GarminMediaSync.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Garmin Media Sync"
+        Width="1320" Height="820"
+        MinWidth="1080" MinHeight="640"
+        Background="{StaticResource BgBrush}"
+        FontFamily="Yu Gothic UI, Segoe UI"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        AllowDrop="True"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="White" BorderBrush="{StaticResource BorderBrushKey}" BorderThickness="0,0,0,1" Padding="16,10">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock Text="Garmin Media Sync" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                    <TextBlock x:Name="HeaderHintText" Text="PCのオーディオをGarmin端末へ安全に転送" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Border CornerRadius="12" Background="#F1F5F9" Padding="10,5" Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="DeviceDot" Width="8" Height="8" Fill="#9CA3AF" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="DeviceStatusText" Text="端末 未接続" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="RefreshDeviceButton" Content="端末を再検索" Click="RefreshDevice_Click"/>
+                    <Button x:Name="OpenLogButton" Content="ログを開く" Click="OpenLog_Click"/>
+                    <Button x:Name="SettingsButton" Content="設定" Click="OpenSettings_Click" Margin="0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TabControl x:Name="MainTabs" Grid.Row="1" BorderThickness="0" Background="Transparent" Padding="0">
+
+            <!-- Tab 1: Local library -->
+            <TabItem Header="ローカルライブラリ">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,6">
+                        <TextBlock Text="検索" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="LocalSearchBox" Width="220" Margin="0,0,12,0" TextChanged="LocalSearchBox_TextChanged"
+                                 ToolTip="タイトル・アーティスト・アルバム・ファイル名・エピソード番号を検索（空白区切りでAND）"/>
+                        <TextBlock Text="種類" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="LocalKindFilter" Width="115" Margin="0,0,12,0" SelectionChanged="LocalKindFilter_SelectionChanged">
+                            <ComboBoxItem Content="すべて" Tag="All" IsSelected="True"/>
+                            <ComboBoxItem Content="音楽" Tag="Music"/>
+                            <ComboBoxItem Content="ポッドキャスト" Tag="Podcast"/>
+                            <ComboBoxItem Content="オーディオブック" Tag="Audiobook"/>
+                            <ComboBoxItem Content="その他" Tag="Other"/>
+                        </ComboBox>
+                        <CheckBox x:Name="LocalUnsentOnlyCheckBox" Content="未転送のみ" Checked="LocalUnsentOnly_Changed" Unchecked="LocalUnsentOnly_Changed" Margin="0,0,12,0"/>
+                        <Button x:Name="AddFolderButton" Content="フォルダを追加" Click="AddFolder_Click"/>
+                        <Button x:Name="LocalRescanButton" Content="再スキャン" Click="LocalRescan_Click"/>
+                    </WrapPanel>
+
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,6">
+                        <Button x:Name="LocalSelectAllButton" Content="すべて選択" Click="LocalSelectAll_Click"/>
+                        <Button x:Name="LocalClearSelectionButton" Content="選択解除" Click="LocalClearSelection_Click"/>
+                        <TextBlock Text="先頭" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                        <TextBox x:Name="LocalFirstNBox" Width="52" Text="10" Margin="0,0,4,0"/>
+                        <Button Content="件を選択" Click="LocalSelectFirst_Click"/>
+                        <Button x:Name="LocalSelectUnsentButton" Content="未転送をすべて選択" Click="LocalSelectUnsent_Click"/>
+                        <TextBlock Text="まとめて選択:" VerticalAlignment="Center" Margin="12,0,4,0"/>
+                        <ComboBox x:Name="AutoSelectModeBox" Width="120" Margin="0,0,4,0" SelectionChanged="AutoSelectMode_SelectionChanged">
+                            <ComboBoxItem Content="再生時間で" Tag="Duration" IsSelected="True"/>
+                            <ComboBoxItem Content="容量で" Tag="Size"/>
+                        </ComboBox>
+                        <TextBox x:Name="AutoSelectValueBox" Width="72" Text="120" Margin="0,0,4,0" ToolTip="時間モードは分、容量モードは MB で指定"/>
+                        <TextBlock x:Name="AutoSelectUnitText" Text="分" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button Content="選択" Click="LocalAutoSelect_Click"/>
+                        <Button x:Name="AddToQueueButton" Content="選択を転送キューへ追加" Click="AddToQueue_Click"
+                                Style="{StaticResource PrimaryButton}" Margin="0"/>
+                    </WrapPanel>
+
+                    <TextBlock x:Name="LocalSummaryText" Grid.Row="2" Margin="0,0,0,6" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+
+                    <DataGrid x:Name="LocalGrid" Grid.Row="3"
+                              Sorting="LocalGrid_Sorting"
+                              SelectionChanged="LocalGrid_SelectionChanged"
+                              PreviewKeyDown="LocalGrid_PreviewKeyDown"
+                              PreviewMouseLeftButtonDown="LocalGrid_PreviewMouseLeftButtonDown"
+                              PreviewMouseMove="LocalGrid_PreviewMouseMove"
+                              AllowDrop="False">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="選択" Width="52" CanUserSort="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  Click="LocalRowCheckBox_Click" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" SortMemberPath="Title" Width="220"/>
+                            <DataGridTextColumn Header="アーティスト/番組" Binding="{Binding ArtistDisplay}" Width="130" CanUserSort="False"/>
+                            <DataGridTextColumn Header="種類" Binding="{Binding KindLabel}" Width="95" CanUserSort="False"/>
+                            <DataGridTextColumn Header="EP" Binding="{Binding EpisodeDisplay}" SortMemberPath="EpisodeNumber" Width="55"/>
+                            <DataGridTextColumn Header="再生時間" Binding="{Binding DurationDisplay}" SortMemberPath="Duration" Width="75"/>
+                            <DataGridTextColumn Header="容量" Binding="{Binding SizeDisplay}" SortMemberPath="Size" Width="85"/>
+                            <DataGridTextColumn Header="日付" Binding="{Binding DateDisplay}" SortMemberPath="Date" Width="100"/>
+                            <DataGridTextColumn Header="ファイル名" Binding="{Binding FileName}" SortMemberPath="FileName" Width="200"/>
+                            <DataGridTextColumn Header="状態" Binding="{Binding StateDisplay}" Width="130" CanUserSort="False"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: Device media -->
+            <TabItem Header="端末のメディア">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,6">
+                        <TextBlock Text="検索" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="DeviceSearchBox" Width="200" Margin="0,0,12,0" TextChanged="DeviceSearchBox_TextChanged"/>
+                        <TextBlock Text="種類" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="DeviceKindFilter" Width="115" Margin="0,0,12,0" SelectionChanged="DeviceKindFilter_SelectionChanged">
+                            <ComboBoxItem Content="すべて" Tag="All" IsSelected="True"/>
+                            <ComboBoxItem Content="音楽" Tag="Music"/>
+                            <ComboBoxItem Content="ポッドキャスト" Tag="Podcast"/>
+                            <ComboBoxItem Content="オーディオブック" Tag="Audiobook"/>
+                            <ComboBoxItem Content="その他" Tag="Other"/>
+                        </ComboBox>
+                        <TextBlock Text="アーティスト/番組" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="DeviceGroupFilter" Width="200" Margin="0,0,12,0" SelectionChanged="DeviceGroupFilter_SelectionChanged"/>
+                        <Button x:Name="DeviceRefreshButton" Content="端末を更新" Click="DeviceRefresh_Click"/>
+                    </WrapPanel>
+
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,6">
+                        <Button x:Name="DeviceSelectAllButton" Content="すべて選択" Click="DeviceSelectAll_Click"/>
+                        <Button x:Name="DeviceClearSelectionButton" Content="選択解除" Click="DeviceClearSelection_Click"/>
+                        <TextBlock Text="先頭" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                        <TextBox x:Name="DeviceFirstNBox" Width="52" Text="10" Margin="0,0,4,0"/>
+                        <Button Content="件を選択" Click="DeviceSelectFirst_Click"/>
+                        <Button x:Name="DeviceSelectGroupButton" Content="同じアーティスト/番組を選択" Click="DeviceSelectGroup_Click"/>
+                        <Button x:Name="DeleteSelectedButton" Content="選択を端末から削除" Click="DeleteSelected_Click" Style="{StaticResource DangerButton}"/>
+                        <Button x:Name="DeleteRetryButton" Content="失敗分のみ再削除" Click="DeleteRetry_Click" Visibility="Collapsed"/>
+                    </WrapPanel>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock x:Name="DeviceStorageText" Text="端末の空き容量: 端末未接続" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,12,0"/>
+                        <ProgressBar x:Name="DeviceCapacityBar" Width="220" Height="8" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <Border x:Name="PlaylistBanner" Grid.Row="3" Background="#FFF7ED" BorderBrush="#FDBA74" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,6" Visibility="Collapsed">
+                        <DockPanel>
+                            <Button x:Name="CleanupPlaylistButton" DockPanel.Dock="Right" Content="存在しない参照を整理" Click="CleanupPlaylist_Click"/>
+                            <TextBlock x:Name="PlaylistBannerText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock x:Name="DeviceSummaryText" Grid.Row="4" Margin="0,0,0,6" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+
+                    <DataGrid x:Name="DeviceGrid" Grid.Row="5"
+                              Sorting="DeviceGrid_Sorting"
+                              SelectionChanged="DeviceGrid_SelectionChanged"
+                              PreviewKeyDown="DeviceGrid_PreviewKeyDown"
+                              PreviewMouseLeftButtonDown="DeviceGrid_PreviewMouseLeftButtonDown"
+                              AllowDrop="False">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="選択" Width="52" CanUserSort="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  Click="DeviceRowCheckBox_Click" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" SortMemberPath="Title" Width="220"/>
+                            <DataGridTextColumn Header="アーティスト/番組" Binding="{Binding ArtistDisplay}" Width="130" CanUserSort="False"/>
+                            <DataGridTextColumn Header="種類" Binding="{Binding KindLabel}" Width="95" CanUserSort="False"/>
+                            <DataGridTextColumn Header="EP" Binding="{Binding EpisodeDisplay}" SortMemberPath="EpisodeNumber" Width="55"/>
+                            <DataGridTextColumn Header="再生時間" Binding="{Binding DurationDisplay}" SortMemberPath="Duration" Width="75"/>
+                            <DataGridTextColumn Header="容量" Binding="{Binding SizeDisplay}" SortMemberPath="Size" Width="85"/>
+                            <DataGridTextColumn Header="日付" Binding="{Binding DateDisplay}" SortMemberPath="Date" Width="100"/>
+                            <DataGridTextColumn Header="端末パス" Binding="{Binding DevicePathDisplay}" SortMemberPath="FileName" Width="230"/>
+                            <DataGridTextColumn Header="状態" Binding="{Binding StateDisplay}" Width="100" CanUserSort="False"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: Transfer queue -->
+            <TabItem Header="転送キュー">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock x:Name="QueueCapacityText" Grid.Row="0" Margin="0,0,0,6" Foreground="{StaticResource MutedBrush}"/>
+
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,6">
+                        <Button x:Name="StartTransferButton" Content="転送開始" Click="StartTransfer_Click" Style="{StaticResource PrimaryButton}"/>
+                        <Button x:Name="CancelTransferButton" Content="キャンセル" Click="CancelTransfer_Click" IsEnabled="False"/>
+                        <Button x:Name="QueueMoveUpButton" Content="上へ" Click="QueueMoveUp_Click"/>
+                        <Button x:Name="QueueMoveDownButton" Content="下へ" Click="QueueMoveDown_Click"/>
+                        <Button x:Name="QueueRemoveButton" Content="選択項目を削除" Click="QueueRemove_Click"/>
+                        <Button x:Name="QueueClearDoneButton" Content="完了分をクリア" Click="QueueClearDone_Click"/>
+                        <Button x:Name="QueueRetryFailedButton" Content="失敗のみ再試行" Click="RetryFailedQueue_Click"/>
+                        <CheckBox x:Name="PlaylistCheckBox" Content="転送後にプレイリストを作成" IsChecked="True"/>
+                    </WrapPanel>
+
+                    <TextBlock Grid.Row="2" Text="ローカル一覧から選択項目をドラッグ＆ドロップしてもキューへ追加できます。"
+                               Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,4"/>
+                    <TextBlock x:Name="QueueSummaryText" Grid.Row="3" Margin="0,0,0,6" Foreground="{StaticResource MutedBrush}"/>
+
+                    <DataGrid x:Name="TransferGrid" Grid.Row="4"
+                              AllowDrop="True"
+                              DragOver="TransferGrid_DragOver"
+                              Drop="TransferGrid_Drop"
+                              PreviewKeyDown="TransferGrid_PreviewKeyDown">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40" CanUserSort="False"/>
+                            <DataGridTextColumn Header="ファイル名" Binding="{Binding FileName}" Width="200" CanUserSort="False"/>
+                            <DataGridTextColumn Header="タイトル" Binding="{Binding Title}" Width="200" CanUserSort="False"/>
+                            <DataGridTextColumn Header="宛先" Binding="{Binding DestinationDisplay}" Width="210" CanUserSort="False"/>
+                            <DataGridTextColumn Header="容量" Binding="{Binding SizeDisplay}" Width="80" CanUserSort="False"/>
+                            <DataGridTextColumn Header="状態" Binding="{Binding StateLabel}" Width="90" CanUserSort="False"/>
+                            <DataGridTemplateColumn Header="進捗" Width="120" CanUserSort="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}"
+                                                     Width="100" Height="8" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="メッセージ" Binding="{Binding Message}" Width="*" CanUserSort="False"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- Status bar -->
+        <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BorderBrushKey}" BorderThickness="0,1,0,0" Padding="12,6">
+            <DockPanel>
+                <ProgressBar x:Name="BusyProgress" DockPanel.Dock="Right" Width="140" Height="6" IsIndeterminate="True"
+                             Visibility="Collapsed" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <TextBlock x:Name="StatusText" Text="起動しています..." TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

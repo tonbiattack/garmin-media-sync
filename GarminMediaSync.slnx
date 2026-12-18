@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GarminMediaSync.App/GarminMediaSync.App.csproj" />
+    <Project Path="src/GarminMediaSync.Core/GarminMediaSync.Core.csproj" />
+    <Project Path="src/GarminMediaSync.Wpd/GarminMediaSync.Wpd.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GarminMediaSync.Tests/GarminMediaSync.Tests.csproj" />
+  </Folder>
+</Solution>

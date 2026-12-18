@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>GarminMediaSync.App</RootNamespace>
+    <AssemblyName>GarminMediaSync</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GarminMediaSync.Core\GarminMediaSync.Core.csproj" />
+    <ProjectReference Include="..\GarminMediaSync.Wpd\GarminMediaSync.Wpd.csproj" />
+  </ItemGroup>
+
+</Project>
