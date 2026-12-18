@@ -73,6 +73,7 @@ public partial class MainWindow : Window
     private bool suppressSummary;
     private bool suppressAnchor;
     private bool deviceGroupSuppress;
+    private bool sortUiSuppress;
     private int localAnchor = -1;
     private int deviceAnchor = -1;
     private bool isLoaded;
@@ -100,6 +101,69 @@ public partial class MainWindow : Window
     {
         UpdateSortIndicators(LocalGrid, settings.LocalSortField, settings.LocalSortDirection);
         UpdateSortIndicators(DeviceGrid, settings.DeviceSortField, settings.DeviceSortDirection);
+        SyncSortControls();
+    }
+
+    private void SyncSortControls()
+    {
+        sortUiSuppress = true;
+        try
+        {
+            SelectComboTag(LocalSortFieldBox, settings.LocalSortField.ToString());
+            SelectComboTag(LocalSortDirectionBox, settings.LocalSortDirection.ToString());
+            SelectComboTag(DeviceSortFieldBox, settings.DeviceSortField.ToString());
+            SelectComboTag(DeviceSortDirectionBox, settings.DeviceSortDirection.ToString());
+        }
+        finally
+        {
+            sortUiSuppress = false;
+        }
+    }
+
+    private static void SelectComboTag(ComboBox combo, string tag)
+    {
+        foreach (var item in combo.Items)
+        {
+            if (item is ComboBoxItem comboItem &&
+                string.Equals(comboItem.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedItem = comboItem;
+                return;
+            }
+        }
+    }
+
+    private static bool TryGetSortSelection(ComboBox fieldBox, ComboBox directionBox,
+        out MediaSortField field, out SortDirection direction)
+    {
+        field = default;
+        direction = default;
+        var fieldTag = (fieldBox.SelectedItem as ComboBoxItem)?.Tag as string;
+        var directionTag = (directionBox.SelectedItem as ComboBoxItem)?.Tag as string;
+        return Enum.TryParse(fieldTag, true, out field) &&
+               Enum.TryParse(directionTag, true, out direction);
+    }
+
+    private void LocalSortSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!isLoaded || sortUiSuppress) return;
+        if (!TryGetSortSelection(LocalSortFieldBox, LocalSortDirectionBox, out var field, out var direction)) return;
+        if (settings.LocalSortField == field && settings.LocalSortDirection == direction) return;
+        settings.LocalSortField = field;
+        settings.LocalSortDirection = direction;
+        SaveSettings();
+        ApplyLocalView();
+    }
+
+    private void DeviceSortSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!isLoaded || sortUiSuppress) return;
+        if (!TryGetSortSelection(DeviceSortFieldBox, DeviceSortDirectionBox, out var field, out var direction)) return;
+        if (settings.DeviceSortField == field && settings.DeviceSortDirection == direction) return;
+        settings.DeviceSortField = field;
+        settings.DeviceSortDirection = direction;
+        SaveSettings();
+        ApplyDeviceView();
     }
 
     private void SaveSettings()
@@ -640,6 +704,7 @@ public partial class MainWindow : Window
             settings.LocalSortDirection = SortDirection.Ascending;
         }
         SaveSettings();
+        SyncSortControls();
         ApplyLocalView();
     }
 
@@ -960,6 +1025,21 @@ public partial class MainWindow : Window
                     "転送結果", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
+            if (result.Completed > 0 && currentDevice is not null)
+            {
+                try
+                {
+                    await RefreshStorageAsync(currentDevice);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    log.Warn("転送後の空き容量取得に失敗しました: " + ex.Message);
+                }
+            }
+
             if (result.Completed + result.Skipped + result.Failed > 0)
             {
                 await RefreshDeviceAsync();
@@ -1156,6 +1236,7 @@ public partial class MainWindow : Window
             DeviceStatusText.Text = $"{descriptor.DisplayName} 接続済み";
             DeviceDot.Fill = ConnectedBrush;
             log.Info($"端末に接続しました: {descriptor.DisplayName} (ID={descriptor.Id}, IsGarmin={descriptor.IsGarmin})");
+            await RefreshStorageAsync(currentDevice);
             await RefreshDeviceCoreAsync(null);
         }
         catch (OperationCanceledException)
@@ -1240,24 +1321,59 @@ public partial class MainWindow : Window
     {
         var storages = await device.GetStorageAsync(operationCts?.Token ?? CancellationToken.None);
         deviceStorage = storages.FirstOrDefault(s => s.IsKnown) ?? storages.FirstOrDefault();
-        if (deviceStorage is null)
+        UpdateStorageUi();
+        UpdateQueueUi();
+    }
+
+    private void UpdateStorageUi()
+    {
+        var connected = currentDevice is not null;
+        if (connected && deviceStorage is { IsKnown: true } storage)
+        {
+            var capacity = storage.CapacityBytes;
+            var free = Math.Clamp(storage.FreeBytes, 0L, capacity);
+            var used = capacity - free;
+            var music = Math.Clamp(deviceItems.Sum(i => i.Size), 0L, used);
+            var other = used - music;
+
+            DeviceStorageText.Text = $"端末の空き容量: {DisplayFormat.Bytes(free)} / 全体 {DisplayFormat.Bytes(capacity)}（確保 {DisplayFormat.Bytes(settings.ReserveBytes)}）";
+            DeviceStorageLegendText.Text = $"音楽 {DisplayFormat.Bytes(music)} / その他 {DisplayFormat.Bytes(other)} / 空き {DisplayFormat.Bytes(free)}";
+            FooterStorageText.Text = $"端末 空き {DisplayFormat.Bytes(free)} / {DisplayFormat.Bytes(capacity)}";
+            FooterStorageBar.ToolTip = $"音楽 {DisplayFormat.Bytes(music)} / その他 {DisplayFormat.Bytes(other)} / 空き {DisplayFormat.Bytes(free)}";
+
+            DeviceStorageBar.CapacityBytes = capacity;
+            DeviceStorageBar.FreeBytes = free;
+            DeviceStorageBar.MusicBytes = music;
+            FooterStorageBar.CapacityBytes = capacity;
+            FooterStorageBar.FreeBytes = free;
+            FooterStorageBar.MusicBytes = music;
+            return;
+        }
+
+        DeviceStorageBar.CapacityBytes = 0;
+        DeviceStorageBar.FreeBytes = 0;
+        DeviceStorageBar.MusicBytes = 0;
+        FooterStorageBar.CapacityBytes = 0;
+        FooterStorageBar.FreeBytes = 0;
+        FooterStorageBar.MusicBytes = 0;
+        DeviceStorageLegendText.Text = string.Empty;
+        FooterStorageBar.ToolTip = "端末の保存容量: 青=音楽 / グレー=その他の使用量 / 薄灰=空き";
+
+        if (!connected)
+        {
+            DeviceStorageText.Text = "端末の空き容量: 端末未接続";
+            FooterStorageText.Text = "端末未接続";
+        }
+        else if (deviceStorage is null)
         {
             DeviceStorageText.Text = "端末の空き容量を取得できませんでした";
-            DeviceCapacityBar.Value = 0;
-        }
-        else if (deviceStorage.IsKnown)
-        {
-            DeviceStorageText.Text = $"端末空き容量: {DisplayFormat.Bytes(deviceStorage.FreeBytes)} / 全体 {DisplayFormat.Bytes(deviceStorage.CapacityBytes)}（確保 {DisplayFormat.Bytes(settings.ReserveBytes)}）";
-            DeviceCapacityBar.Value = deviceStorage.CapacityBytes > 0
-                ? Math.Clamp(100.0 * deviceStorage.UsedBytes / deviceStorage.CapacityBytes, 0, 100)
-                : 0;
+            FooterStorageText.Text = "空き容量を取得できません";
         }
         else
         {
             DeviceStorageText.Text = "端末の空き容量は不明です";
-            DeviceCapacityBar.Value = 0;
+            FooterStorageText.Text = "空き容量不明";
         }
-        UpdateQueueUi();
     }
 
     private async Task RefreshPlaylistsAsync(IMediaDevice device)
@@ -1392,6 +1508,7 @@ public partial class MainWindow : Window
             settings.DeviceSortDirection = SortDirection.Ascending;
         }
         SaveSettings();
+        SyncSortControls();
         ApplyDeviceView();
     }
 
@@ -1689,8 +1806,7 @@ public partial class MainWindow : Window
         lastFailedDeletion = new List<DeviceMediaItem>();
         DeleteRetryButton.Visibility = Visibility.Collapsed;
         BuildDeviceRows(deviceItems, null);
-        DeviceStorageText.Text = "端末の空き容量: 端末未接続";
-        DeviceCapacityBar.Value = 0;
+        UpdateStorageUi();
         PlaylistBanner.Visibility = Visibility.Collapsed;
         DeviceDot.Fill = DisconnectedBrush;
         DeviceStatusText.Text = statusText;
