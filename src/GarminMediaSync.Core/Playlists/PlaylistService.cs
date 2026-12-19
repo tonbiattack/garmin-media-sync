@@ -35,13 +35,18 @@ public sealed class PlaylistService
     public static string GetDefaultPlaylistPath(string playlistFileName) =>
         DevicePath.Combine(DefaultPlaylistFolder, playlistFileName);
 
+    /// <summary>
+    /// Garmin Express writes a headerless UTF-8 (no BOM) list of full device
+    /// paths relative to the storage root, separated by CRLF. It does not use
+    /// the "0:/" drive prefix, which the watch does not resolve.
+    /// </summary>
     public static string BuildPlaylistText(IEnumerable<PlaylistTrack> tracks, string playlistPath)
     {
         var builder = new StringBuilder();
         foreach (var track in tracks)
         {
             var path = DevicePath.Normalize(track.DevicePath).TrimStart('\\').Replace('\\', '/');
-            builder.Append("0:/").Append(path).Append("\r\n");
+            builder.Append(path).Append("\r\n");
         }
         return builder.ToString();
     }

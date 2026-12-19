@@ -86,6 +86,18 @@ public static class DevicePath
         {
             return Normalize(raw);
         }
+
+        // Garmin Express writes entries such as "Music/Artist/Album/file.mp3"
+        // without a leading slash, relative to the storage root rather than to
+        // the playlist's own folder. Treat a known media folder name as root
+        // absolute so "/Music/list.m3u8" + "Music/a.mp3" is not doubled.
+        var firstSegment = raw.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (firstSegment is not null &&
+            MediaFolders.Any(f => f.TrimStart('/').Equals(firstSegment, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Normalize(raw);
+        }
+
         var parts = new List<string>(GetSegments(GetDirectory(playlistPath)));
         foreach (var segment in raw.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
