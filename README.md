@@ -2,6 +2,26 @@
 
 Garmin Forerunner 165 Music 向けの Windows 11 用メディア管理アプリ。USB (MTP/WPD) で直接音声ファイルを転送・削除し、ポッドキャストのエピソードを自然順に整理する。Garmin Express の音楽管理機能を参考にしつつ、独自の UI と操作体系を持つ。Garmin アカウントや外部サービスは必須ではない。
 
+> **非公式ツール**: 本アプリは Garmin International, Inc. とは無関係です。Garmin および Forerunner は Garmin 社の商標です。
+
+## ダウンロードとインストール（リリース版）
+
+[GitHub Releases](https://github.com/tonbiattack/garmin-media-sync/releases/latest) から `GarminMediaSync-vX.Y.Z-win-x64.zip` をダウンロードして展開し、`GarminMediaSync.exe` を実行する。.NET ランタイムを同梱しているため、追加のランタイムインストールは不要。
+
+スタートメニューと PATH に登録する場合は、展開したフォルダで PowerShell を開いて次を実行する。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+`install.ps1` は `%LOCALAPPDATA%\Programs\GarminMediaSync` にアプリをコピーし、スタートメニューに「Garmin Media Sync」のショートカットを作成してユーザー PATH に追加する。アンインストールは展開したフォルダで次を実行する（設定・キャッシュ・ログは `%LOCALAPPDATA%\GarminMediaSync` に残る）。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
+
+リリース版は自動更新しない。新しい版は GitHub Releases からダウンロードして置き換える。
+
 ## 機能
 
 - **ローカルライブラリ**: 複数フォルダを登録し、MP3 / M4A / AAC / WAV / FLAC / OGG / WMA / M4B / OPUS をスキャン。TagLibSharp でタイトル・アーティスト・アルバム・ジャンル・再生時間・エピソード番号などを取得し、ファイルサイズと更新時刻による差分スキャンとキャッシュを利用する。
@@ -20,8 +40,9 @@ Garmin Forerunner 165 Music 向けの Windows 11 用メディア管理アプリ�
 
 ## 必要環境
 
-- Windows 11 (10 以降)
-- .NET 10 SDK（ビルド時） / .NET 10 Desktop Runtime（実行時）
+- Windows 10 / 11 (x64)
+- リリース版: 追加ランタイム不要（.NET 10 ランタイム同梱）
+- ソースからビルドする場合: .NET 10 SDK
 - USB 接続と MTP を有効にした Garmin 端末（対象: Forerunner 165 Music）
 - Garmin Express やエクスプローラーが端末を占有している場合は終了してから操作する
 
@@ -37,61 +58,18 @@ dotnet run --project src/GarminMediaSync.App
 
 ビルド成果物は `src/GarminMediaSync.App/bin/Debug/net10.0-windows/GarminMediaSync.exe`。
 
-配布用にビルドする場合は、通常の（Low 整合性ラベルやサンドボックス ACL が付いていない）ディレクトリへ publish して実行する。
+リリース版と同じ形式（フォルダ配布。`TagLibSharp.dll` などの依存 DLL を exe の横に置く）で publish する場合:
 
 ```powershell
-dotnet publish src/GarminMediaSync.App -c Release -r win-x64 --self-contained false -o publish
+dotnet publish src/GarminMediaSync.App -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o publish
 ```
 
-## Windows へのインストール（スタートメニュー検索）
+### リリースの作成
 
-スタートメニューから「Garmin Media Sync」で検索して起動できるようにインストールする。管理者権限は不要。
-
-```powershell
-$appName = "GarminMediaSync"
-$displayName = "Garmin Media Sync"
-$installDir = "$env:LOCALAPPDATA\Programs\$appName"
-New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-
-# 単一 exe として publish（.NET ランタイム同梱）
-dotnet publish src/GarminMediaSync.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-Copy-Item "publish\$appName.exe" "$installDir\$appName.exe" -Force
-
-# スタートメニューのショートカット
-$lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$displayName.lnk"
-$ws = New-Object -ComObject WScript.Shell
-$sc = $ws.CreateShortcut($lnk)
-$sc.TargetPath = "$installDir\$appName.exe"
-$sc.WorkingDirectory = $installDir
-$sc.Description = "Garmin Media Sync - Garmin music and podcast manager"
-$sc.IconLocation = "$installDir\$appName.exe,0"
-$sc.Save()
-
-# ユーザー PATH に追加（重複チェック付き）
-$userPath = [Environment]::GetEnvironmentVariable("PATH", "User")
-if ($userPath -notlike "*$installDir*") {
-  [Environment]::SetEnvironmentVariable("PATH", "$installDir;$userPath", "User")
-}
-```
-
-インストール後はスタートメニュー（Windows 検索）で「Garmin Media Sync」を検索して起動できる。検索結果に出るまで数分かかることがある。
-
-### アンインストール
-
-次の3つを削除する。
-
-```powershell
-$appName = "GarminMediaSync"
-$installDir = "$env:LOCALAPPDATA\Programs\$appName"
-Remove-Item -Recurse -Force $installDir
-Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Garmin Media Sync.lnk" -ErrorAction SilentlyContinue
-$userPath = [Environment]::GetEnvironmentVariable("PATH", "User")
-$newPath = ($userPath -split ';' | Where-Object { $_ -ne $installDir }) -join ';'
-[Environment]::SetEnvironmentVariable("PATH", $newPath, "User")
-```
-
-設定・キャッシュ・ログは `%LOCALAPPDATA%\GarminMediaSync` に残る。不要なら同フォルダも削除する。
+1. `Directory.Build.props` の `<Version>` を更新する。
+2. main に commit・push する。
+3. `git tag vX.Y.Z` を作成し、`git push origin vX.Y.Z` する。
+4. GitHub Actions の `Release` workflow がテスト・publish・`GarminMediaSync-vX.Y.Z-win-x64.zip` と `SHA256SUMS.txt` の作成、GitHub Release の作成を行う。タグのバージョンと `Directory.Build.props` の Version が一致しない場合は失敗する。TagLibSharp の対応ソースも Release の asset として添付される。
 
 ## 使い方
 
@@ -149,6 +127,7 @@ $newPath = ($userPath -split ';' | Where-Object { $_ -ne $installDir }) -join ';
 - **転送の上書き**: 同名の別サイズファイルは上書きせず失敗として扱う。同じサイズのファイルはスキップする。
 - **大量ファイル**: 数百〜数千ファイルでの動作は設計上バックグラウンド実行だが、実測でのスケール検証は未実施。
 - **実行環境の注意**: 一部のサンドボックス環境ではリポジトリ配下の実行ファイルに Low 整合性ラベルが付き、`%LOCALAPPDATA%` へのログ書き込みが拒否される。通常のユーザー環境や publish 先では発生しない。その場合は Medium 整合性のディレクトリへコピーして実行する。
+- **自動更新**: リリース版は自動更新しない。新しい版は GitHub Releases からダウンロードして置き換える。
 
 ## テスト
 
@@ -160,4 +139,6 @@ dotnet test tests/GarminMediaSync.Tests
 
 ## ライセンス
 
-[MIT](LICENSE)
+アプリ本体は [MIT](LICENSE)。リリースには第三者のライブラリと .NET ランタイムが含まれる。詳細とライセンス全文は [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) および [LICENSES](LICENSES/) を参照。
+
+TagLibSharp は LGPL-2.1-only で、exe と同じフォルダに `TagLibSharp.dll` として同梱し、差し替え可能にしている。対応ソースは GitHub Releases に添付する `TagLibSharp-2.3.0.0-source.zip` または上流リポジトリを参照。

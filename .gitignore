@@ -9,3 +9,6 @@ publish/
 coverage/
 *.binlog
 *.nupkg
+GarminMediaSync-v*-win-x64.zip
+TagLibSharp-*-source.zip
+SHA256SUMS.txt

@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve and verify version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Release tag must look like v1.2.3, got '$tag'."
+          }
+          $version = $Matches[1]
+          [xml]$props = Get-Content -LiteralPath 'Directory.Build.props'
+          $projectVersion = [string]$props.Project.PropertyGroup.Version
+          if ($projectVersion -ne $version) {
+            throw "Tag version $version does not match Directory.Build.props Version '$projectVersion'."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test tests/GarminMediaSync.Tests/GarminMediaSync.Tests.csproj -c Release --nologo
+
+      - name: Publish
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish src/GarminMediaSync.App/GarminMediaSync.App.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -p:Version=$env:VERSION -o publish --nologo
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+          Copy-Item LICENSE publish\LICENSE
+          Copy-Item THIRD-PARTY-NOTICES.md publish\THIRD-PARTY-NOTICES.md
+          Copy-Item README.md publish\README.md
+          Copy-Item -Recurse LICENSES publish\LICENSES
+          Copy-Item scripts\install.ps1 publish\install.ps1
+          Copy-Item scripts\uninstall.ps1 publish\uninstall.ps1
+
+      - name: Package release assets
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:VERSION
+          $zipName = "GarminMediaSync-v$version-win-x64.zip"
+          Compress-Archive -Path publish\* -DestinationPath $zipName -CompressionLevel Optimal -Force
+          $sums = @("$((Get-FileHash -LiteralPath $zipName -Algorithm SHA256).Hash.ToLowerInvariant())  $zipName")
+          Invoke-WebRequest -Uri 'https://github.com/mono/taglib-sharp/archive/refs/tags/TaglibSharp-2.3.0.0.zip' -OutFile 'TagLibSharp-2.3.0.0-source.zip'
+          $sums += "$((Get-FileHash -LiteralPath 'TagLibSharp-2.3.0.0-source.zip' -Algorithm SHA256).Hash.ToLowerInvariant())  TagLibSharp-2.3.0.0-source.zip"
+          $sums | Set-Content -LiteralPath 'SHA256SUMS.txt' -Encoding ascii
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $version = $env:VERSION
+          $assets = @(
+            "GarminMediaSync-v$version-win-x64.zip",
+            'SHA256SUMS.txt',
+            'TagLibSharp-2.3.0.0-source.zip'
+          )
+          gh release create $tag @assets --title "Garmin Media Sync v$version" --generate-notes --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
