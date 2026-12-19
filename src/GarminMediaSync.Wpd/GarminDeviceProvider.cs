@@ -37,7 +37,7 @@ public sealed class GarminDeviceProvider : IDeviceProvider
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var candidate = new WpdMediaDevice(device);
+                    var candidate = new WpdMediaDevice(device, log);
                     if (!IsTargetDevice(candidate)) continue;
                     Connect(device);
                     result.Add(candidate);
