@@ -150,12 +150,16 @@ public class SelectionTests
 public class ClassificationAndFormattingTests
 {
     [Theory]
-    [InlineData(@"C:\a\podcasts\file.mp3", null, "file.mp3", MediaKind.Podcast)]
-    [InlineData(@"C:\a\Music\file.mp3", null, "file.mp3", MediaKind.Music)]
-    [InlineData(@"C:\a\file.m4b", null, "file.m4b", MediaKind.Audiobook)]
+    [InlineData(@"C:\a\podcasts\file.mp3", null, "file.mp3", MediaKind.Music)]
+    [InlineData(@"C:\a\Music\file.mp3", "Podcast", "file.mp3", MediaKind.Podcast)]
+    [InlineData(@"C:\a\file.m4b", null, "file.m4b", MediaKind.Music)]
     [InlineData(@"C:\a\file.mp3", "Podcast", "file.mp3", MediaKind.Podcast)]
+    [InlineData(@"C:\a\file.mp3", "Technology", "file.mp3", MediaKind.Music)]
+    [InlineData(@"C:\a\file.mp3", "ポッドキャスト", "file.mp3", MediaKind.Podcast)]
+    [InlineData(@"C:\a\file.mp3", "Hörbuch", "file.mp3", MediaKind.Audiobook)]
+    [InlineData(@"C:\a\file.mp3", "有声读物", "file.mp3", MediaKind.Audiobook)]
     [InlineData(@"C:\a\file.mp3", null, "file.mp3", MediaKind.Music)]
-    public void Classify_uses_folder_genre_extension(string folder, string? genre, string file, MediaKind expected)
+    public void Classify_uses_garmin_express_genre_rules(string folder, string? genre, string file, MediaKind expected)
     {
         Assert.Equal(expected, MediaKindClassifier.Classify(folder, genre, file));
     }
@@ -187,6 +191,8 @@ public class ClassificationAndFormattingTests
     {
         Assert.Equal("Music/a.mp3", DevicePath.MakeRelativePath("/GarminMediaSync.m3u8", "/Music/a.mp3"));
         Assert.Equal(@"\Music\a.mp3", DevicePath.ResolvePath("/GarminMediaSync.m3u8", "Music/a.mp3"));
+        Assert.Equal(@"\Music\Artist\Album\a.mp3", DevicePath.ResolvePath("/Music/list.m3u8", "Music/Artist/Album/a.mp3"));
+        Assert.Equal(@"\Podcasts\b.m4a", DevicePath.ResolvePath("/Music/list.m3u8", "Podcasts/b.m4a"));
         Assert.Equal(@"\Music\sub\b.mp3", DevicePath.ResolvePath("/Music/list.m3u8", "sub/b.mp3"));
         Assert.Equal(@"\Music\b.mp3", DevicePath.ResolvePath("/Music/list.m3u8", "../Music/b.mp3"));
         Assert.Equal(@"\Music\c.mp3", DevicePath.ResolvePath("/GarminMediaSync.m3u8", @"\Music\c.mp3"));

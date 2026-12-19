@@ -44,11 +44,36 @@ public sealed class TransferBatchResult
 /// <summary>Transfers local audio files to a device without overwriting existing files.</summary>
 public sealed class MediaTransferService
 {
+    /// <summary>
+    /// Builds the same folder layout that Garmin Express uses. Music is stored
+    /// as Music/&lt;Artist&gt;/&lt;Album&gt;/&lt;File&gt;, while podcasts and
+    /// audiobooks use &lt;Folder&gt;/&lt;Album&gt;/&lt;Title&gt;/&lt;File&gt;.
+    /// Garmin devices rely on this layout (and the tags) to show artist/album
+    /// names and playlist entries.
+    /// </summary>
     public static string BuildDestinationPath(AppSettings settings, LocalMediaItem item)
     {
         var folder = AppSettings.NormalizeFolder(settings.GetDestinationFolder(item.Kind), "/Music");
-        return DevicePath.Combine(folder, SanitizeFileName(item.FileName));
+        var fileName = SanitizeFileName(item.FileName);
+        var path = item.Kind switch
+        {
+            MediaKind.Music => DevicePath.Combine(
+                DevicePath.Combine(
+                    DevicePath.Combine(folder, SanitizeSegment(item.Artist, "Unknown")),
+                    SanitizeSegment(item.Album, "Unknown")),
+                fileName),
+            MediaKind.Podcast or MediaKind.Audiobook => DevicePath.Combine(
+                DevicePath.Combine(
+                    DevicePath.Combine(folder, SanitizeSegment(item.Album, "Unknown")),
+                    SanitizeSegment(item.Title, "Unknown")),
+                fileName),
+            _ => DevicePath.Combine(folder, fileName),
+        };
+        return path;
     }
+
+    private static string SanitizeSegment(string? value, string fallback) =>
+        SanitizeFileName(string.IsNullOrWhiteSpace(value) ? fallback : value);
 
     public static string SanitizeFileName(string fileName)
     {

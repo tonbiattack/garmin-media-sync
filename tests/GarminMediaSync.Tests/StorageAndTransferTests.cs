@@ -75,7 +75,7 @@ public class LocalLibraryScannerTests
             File.WriteAllText(ignored, "x");
             var reader = new FakeMetadataReader();
             reader.ByFileName["a.mp3"] = new AudioMetadata { Title = "Same", Artist = "X", Duration = TimeSpan.FromMinutes(1) };
-            reader.ByFileName["b.mp3"] = new AudioMetadata { Title = "Same", Artist = "X", Duration = TimeSpan.FromMinutes(1) };
+            reader.ByFileName["b.mp3"] = new AudioMetadata { Title = "Same", Artist = "X", Genre = "Podcast", Duration = TimeSpan.FromMinutes(1) };
             var scanner = new LocalLibraryScanner(reader, 2);
             var result = await scanner.ScanAsync(new[] { music }, new LibraryCacheDocument());
             Assert.Equal(2, result.Items.Count);
@@ -139,7 +139,7 @@ public class PlaylistServiceTests
             new PlaylistTrack(@"\Podcasts\b.m4a", "B", null, null),
         };
         var text = PlaylistService.BuildPlaylistText(tracks, "/Music/GarminMediaSync.m3u8");
-        Assert.Equal("0:/Music/a.mp3\r\n0:/Podcasts/b.m4a\r\n", text);
+        Assert.Equal("Music/a.mp3\r\nPodcasts/b.m4a\r\n", text);
         var entries = PlaylistService.Parse(text, "/Music/GarminMediaSync.m3u8");
         Assert.Equal(new[] { @"\Music\a.mp3", @"\Podcasts\b.m4a" }, entries.Select(e => e.ResolvedDevicePath));
     }
@@ -174,6 +174,27 @@ public class TransferAndDeletionTests
     private static LocalMediaItem CreateLocal(string file, string content) =>
         LocalMediaItem.Create(file, Path.GetFileName(file), content.Length, DateTime.UnixEpoch,
             new AudioMetadata { Title = Path.GetFileNameWithoutExtension(file) }, true);
+
+    [Fact]
+    public void Destination_uses_garmin_express_layout()
+    {
+        var settings = new AppSettings();
+        var music = LocalMediaItem.Create(@"C:\lib\ep.mp3", "ep.mp3", 10, DateTime.UnixEpoch,
+            new AudioMetadata { Title = "Song", Artist = "Artist", Album = "Album", Genre = "Rock" }, true);
+        Assert.Equal(@"\Music\Artist\Album\ep.mp3", MediaTransferService.BuildDestinationPath(settings, music));
+
+        var missing = LocalMediaItem.Create(@"C:\lib\a.mp3", "a.mp3", 10, DateTime.UnixEpoch,
+            new AudioMetadata { Title = "T" }, true);
+        Assert.Equal(@"\Music\Unknown\Unknown\a.mp3", MediaTransferService.BuildDestinationPath(settings, missing));
+
+        var podcast = LocalMediaItem.Create(@"C:\lib\ep.mp3", "ep.mp3", 10, DateTime.UnixEpoch,
+            new AudioMetadata { Title = "Episode", Album = "Show", Genre = "Podcast" }, true);
+        Assert.Equal(@"\Podcasts\Show\Episode\ep.mp3", MediaTransferService.BuildDestinationPath(settings, podcast));
+
+        var invalid = LocalMediaItem.Create(@"C:\lib\x.mp3", "x.mp3", 10, DateTime.UnixEpoch,
+            new AudioMetadata { Title = "T", Artist = "AC/DC", Album = "a:b", Genre = "Rock" }, true);
+        Assert.Equal(@"\Music\AC_DC\a_b\x.mp3", MediaTransferService.BuildDestinationPath(settings, invalid));
+    }
 
     [Fact]
     public async Task Transfer_uploads_new_file_and_skips_same_size()
@@ -277,9 +298,9 @@ public class TransferAndDeletionTests
     {
         var item = CreateLocal(@"C:\m\a.mp3", "hello");
         var settings = new AppSettings { MusicFolder = "/Music" };
-        var deviceItem = DeviceMediaItem.Create(@"\Music\a.mp3", "a.mp3", @"\Music", 5, null, new AudioMetadata(), true);
+        var deviceItem = DeviceMediaItem.Create(@"\Music\Unknown\Unknown\a.mp3", "a.mp3", @"\Music\Unknown\Unknown", 5, null, new AudioMetadata(), true);
         Assert.True(MediaTransferService.IsTransferred(item, settings, new[] { deviceItem }));
-        var otherSize = DeviceMediaItem.Create(@"\Music\a.mp3", "a.mp3", @"\Music", 6, null, new AudioMetadata(), true);
+        var otherSize = DeviceMediaItem.Create(@"\Music\Unknown\Unknown\a.mp3", "a.mp3", @"\Music\Unknown\Unknown", 6, null, new AudioMetadata(), true);
         Assert.False(MediaTransferService.IsTransferred(item, settings, new[] { otherSize }));
     }
 
@@ -320,7 +341,7 @@ public class DeviceMediaScannerTests
             device.AddFile("/Other/b.mp3", new byte[] { 1 });
             device.AddFile("/Music/readme.txt", new byte[] { 1 });
             var reader = new FakeMetadataReader();
-            reader.ByExtension[".m4a"] = new AudioMetadata { Title = "Episode #12", Duration = TimeSpan.FromMinutes(5) };
+            reader.ByExtension[".m4a"] = new AudioMetadata { Title = "Episode #12", Genre = "Podcast", Duration = TimeSpan.FromMinutes(5) };
             var scanner = new DeviceMediaScanner(reader, temp);
             var cache = new DeviceCacheDocument();
             var first = await scanner.ScanAsync(device, cache);
@@ -378,7 +399,7 @@ public class DeviceMediaScannerTests
             await service.WritePlaylistAsync(device, "/Music/GarminMediaSync.m3u8",
                 new[] { new PlaylistTrack(@"\Music\a.mp3", "A", "X", null) }, temp);
             Assert.True(device.HasFile("/Music/GarminMediaSync.m3u8"));
-            Assert.Equal("0:/Music/a.mp3\r\n", System.Text.Encoding.UTF8.GetString(device.GetContent("/Music/GarminMediaSync.m3u8")!));
+            Assert.Equal("Music/a.mp3\r\n", System.Text.Encoding.UTF8.GetString(device.GetContent("/Music/GarminMediaSync.m3u8")!));
             var playlists = await service.ReadPlaylistsAsync(device, temp);
             var playlist = Assert.Single(playlists);
             Assert.Equal(@"\Music\a.mp3", Assert.Single(playlist.Entries).ResolvedDevicePath);

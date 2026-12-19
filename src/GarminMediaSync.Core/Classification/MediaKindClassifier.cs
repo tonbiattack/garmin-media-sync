@@ -1,41 +1,43 @@
 using GarminMediaSync.Core.Models;
-using GarminMediaSync.Core.Sorting;
 
 namespace GarminMediaSync.Core.Classification;
 
 /// <summary>
-/// Classifies audio files into music / podcast / audiobook.
-/// Folder, extension and genre evidence is used first, then episode markers in the file name.
+/// Classifies audio files into music / podcast / audiobook using the same
+/// genre-only rules as Garmin Express. Garmin devices decide where a file
+/// appears based on the tag genre, so folder names and episode markers are
+/// deliberately ignored here.
 /// </summary>
 public static class MediaKindClassifier
 {
+    private static readonly HashSet<string> PodcastGenres = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "وسائط بودكاست", "подкаст", "podcast", "netisaade", "פודקאסט", "ポッドキャスト",
+        "팟캐스트", "tinklalaidė", "aplāde", "podkast", "podkasty", "podcasty",
+        "poddaja", "พ็อดแคสต์", "播客",
+    };
+
+    private static readonly HashSet<string> AudiobookGenres = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "كتاب مسموع", "аудиокнига", "audiokniha", "lydbog", "Hörbuch", "hörbuch",
+        "βιβλίο ήχου", "audiolibro", "audioraamat", "äänikirja", "livre audio",
+        "ספר קולי", "audioknjiga", "hangoskönyv", "audiobook", "オーディオブック",
+        "오디오북", "garsaknygė", "audiogrāmata", "buku audio", "luisterboek",
+        "audiobooki", "audiolivro", "livro áudio", "carte audio", "zvočna knjiga",
+        "audio knjiga", "ljudbok", "หนังสือเสียง", "sesli kitap", "аудіокнижка",
+        "有声读物", "有聲書", "spoken word", "audio book", "spokenword",
+        "books & spoken", "speech",
+    };
+
     public static MediaKind Classify(string? folderPath, string? genre, string? fileName)
     {
-        if (string.Equals(Path.GetExtension(fileName ?? string.Empty), ".m4b", StringComparison.OrdinalIgnoreCase))
-            return MediaKind.Audiobook;
-
-        var folder = folderPath ?? string.Empty;
-        if (ContainsAny(folder, "podcast", "ポッドキャスト", "ポドキャスト")) return MediaKind.Podcast;
-        if (ContainsAny(folder, "audiobook", "audiobooks", "オーディオブック", "audio books", "audible")) return MediaKind.Audiobook;
-        if (ContainsAny(folder, "music", "音楽")) return MediaKind.Music;
-
-        if (genre is not null)
+        var normalizedGenre = genre?.Trim();
+        if (!string.IsNullOrEmpty(normalizedGenre))
         {
-            if (ContainsAny(genre, "podcast", "ポッドキャスト")) return MediaKind.Podcast;
-            if (ContainsAny(genre, "audiobook", "オーディオブック")) return MediaKind.Audiobook;
-            if (ContainsAny(genre, "speech", "talk", "トーク")) return MediaKind.Podcast;
+            if (PodcastGenres.Contains(normalizedGenre)) return MediaKind.Podcast;
+            if (AudiobookGenres.Contains(normalizedGenre)) return MediaKind.Audiobook;
         }
 
-        if (EpisodeNumberParser.HasEpisodeMarker(fileName)) return MediaKind.Podcast;
         return MediaKind.Music;
-    }
-
-    private static bool ContainsAny(string value, params string[] needles)
-    {
-        foreach (var needle in needles)
-        {
-            if (value.Contains(needle, StringComparison.OrdinalIgnoreCase)) return true;
-        }
-        return false;
     }
 }
